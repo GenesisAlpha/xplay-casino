@@ -1,0 +1,26 @@
+version: "3.8"
+
+services:
+  portal:
+    build: .
+    container_name: portal
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - DB_PATH=/data/portal.db   # banco persistente dentro do volume /data
+      - PORT=3000
+    ports:
+      - "3000:3000"
+    volumes:
+      - portal_data:/data         # persistência: /data/portal.db sobrevive a recriações/atualizações
+    networks:
+      - portal_net
+
+volumes:
+  portal_data:
+    driver: local
+
+networks:
+  portal_net:
+    driver: bridge

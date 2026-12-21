@@ -1,0 +1,228 @@
+/* =====================================================================
+   Portal · CSS mobile-first (complementa o Tailwind CDN)
+   Breakpoints (mobile-first):
+     base    = telefone  (< 768px)
+     tablet  = 768px - 1023px
+     desktop = >= 1024px
+   ===================================================================== */
+
+:root {
+  --brand: #10b981;
+  --brand-dark: #047857;
+  --bg: #0f172a;
+  --card: #1e293b;
+  --border: #334155;
+  --text: #f8fafc;
+  --muted: #94a3b8;
+  --danger: #ef4444;
+  --radius-xl: 1rem;
+  --radius-2xl: 1.5rem;
+  --shadow: 0 10px 30px -10px rgba(0,0,0,0.6);
+  --target: 48px; /* alvo mínimo polegar */
+}
+
+/* Reset base e tipografia */
+* { box-sizing: border-box; }
+html {
+  -webkit-text-size-adjust: 100%; /* evita zoom automático no iOS ao girar */
+  touch-action: manipulation;     /* resposta rápida ao toque (300ms) */
+  overscroll-behavior: none;      /* sem pull-to-refresh/elastic no PWA instalado */
+}
+body { margin: 0; overflow-x: hidden; }
+img { max-width: 100%; height: auto; display: block; }
+
+/* ===== Botões — alvo polegar mínimo 48px ===== */
+.btn-brand,
+button.btn-brand,
+a.btn-brand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--target);
+  min-width: var(--target);
+  padding: 0 1rem;
+  background: var(--brand);
+  color: #fff;
+  border: none;
+  border-radius: 0.75rem;
+  font-weight: 700;
+  font-size: 0.95rem;
+  cursor: pointer;
+  text-decoration: none;
+  transition: transform 0.06s ease, filter 0.2s ease, background 0.2s ease;
+  -webkit-tap-highlight-color: rgba(16,185,129,0.25);
+}
+.btn-brand:active { transform: scale(0.97); filter: brightness(0.92); }
+.btn-brand:focus-visible { outline: 3px solid #34d399; outline-offset: 2px; }
+
+.btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--target);
+  min-width: var(--target);
+  padding: 0 1rem;
+  background: transparent;
+  color: #e2e8f0;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  font-weight: 600;
+  font-size: 0.95rem;
+  cursor: pointer;
+  text-decoration: none;
+  transition: transform 0.06s ease, border-color 0.2s ease, color 0.2s ease;
+  -webkit-tap-highlight-color: rgba(255,255,255,0.08);
+}
+.btn-outline:active { transform: scale(0.97); }
+.btn-outline:hover { border-color: var(--brand); color: var(--brand); }
+
+/* ===== Inputs — toque amigável ===== */
+.input-group input,
+.input-card input {
+  font-size: 1rem; /* impede zoom no iOS ao focar */
+  min-height: var(--target);
+}
+.input-card {
+  background: rgba(30,41,59,0.4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  padding: 0.75rem;
+}
+
+/* ===== Cards de jogo — alvo polegar + toque ===== */
+.card-jogo {
+  position: relative;
+  display: block;
+  min-height: var(--target);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  text-decoration: none;
+  color: var(--text);
+  transition: transform 0.12s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  -webkit-tap-highlight-color: rgba(16,185,129,0.15);
+  cursor: pointer;
+}
+.card-jogo:active { transform: scale(0.985); border-color: var(--brand); }
+.card-jogo:hover { border-color: #475569; box-shadow: var(--shadow); }
+
+.card-jogo__thumb {
+  width: 100%;
+  height: 150px;            /* tablet/desktop: altura fixa */
+  object-fit: cover;
+  background: #0f172a;
+  display: block;
+  /* lazy loading placeholder */
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+.card-jogo__thumb.loaded { opacity: 1; }
+
+.card-jogo__badge {
+  position: absolute;
+  top: 8px; left: 8px;
+  font-size: 10px; font-weight: 800;
+  padding: 2px 8px; border-radius: 999px;
+  background: rgba(0,0,0,0.55); color: #fff;
+  border: 1px solid rgba(255,255,255,0.25);
+  backdrop-blur: 4px;
+}
+.card-jogo__body { padding: 0.75rem 0.9rem; }
+.card-jogo__title { font-weight: 700; font-size: 0.95rem; margin: 0 0 0.25rem; }
+.card-jogo__sub { font-size: 0.8rem; color: var(--muted); margin: 0; }
+
+/* ===== Grid de jogos: 1 col mobile, 2 tablet, 4 desktop ===== */
+#gradeJogos .card-jogo {
+  height: 230px;          /* card retangular no mobile */
+  display: flex; flex-direction: column;
+}
+
+/* tablet: 2 colunas, cards um pouco maiores */
+@media (min-width: 768px) and (max-width: 1023px) {
+  #gradeJogos .card-jogo { height: 260px; }
+  .card-jogo__thumb { height: 170px; }
+}
+
+/* desktop: 4 colunas */
+@media (min-width: 1024px) {
+  #gradeJogos .card-jogo { height: 300px; }
+  .card-jogo__thumb { height: 190px; }
+}
+
+/* ===== Bottom navigation (só mobile e tablete) ===== */
+#bottomNav .bottom-item {
+  min-height: 56px;
+  min-width: 56px;
+  padding-top: 6px;
+}
+#bottomNav .bottom-item.active { color: var(--brand); }
+#bottomNav .bottom-item.active svg { stroke: var(--brand); }
+#bottomNav .bottom-item::after {
+  content: '';
+  position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
+  width: 0; height: 3px; background: var(--brand);
+  border-radius: 2px 2px 0 0; transition: width 0.25s ease;
+}
+#bottomNav .bottom-item.active::after { width: 70%; }
+
+/* ===== CTA fixa (só mobile) ===== */
+#ctaMobile button {
+  font-size: 0.95rem;
+}
+
+/* ===== Páginas ===== */
+.page { display: none; }
+.page.visible { display: block; }
+
+/* Estados vazio / carregamento */
+.skeleton {
+  height: 1rem; border-radius: 4px; background: #334155;
+  animation: pulse 1.4s ease-in-out infinite;
+}
+@keyframes pulse { 0%,100%{opacity:.5} 50%{opacity:.8} }
+
+/* Toast */
+.toast-item {
+  background: rgba(15,23,42,0.92); border: 1px solid var(--border);
+  color: #fff; padding: 0.75rem 1rem; border-radius: var(--radius-xl);
+  font-size: 0.9rem; box-shadow: var(--shadow);
+  display: flex; align-items: center; gap: 0.75rem;
+}
+
+/* ===== Utilidades de toque / gestos ===== */
+.swipe-hint {
+  position: absolute; top: 6px; right: 8px; font-size: 10px;
+  color: rgba(255,255,255,0.5); pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Segura o scroll da página quando se interage com sliders/modais no mobile */
+.no-scroll,
+body.menu-aberto {
+  overflow: hidden !important;
+  position: fixed;
+  width: 100%;
+  touch-action: none;
+}
+
+/* Alvo mínimo polegar (48px) — reaplique a qualquer botão/link/input interativo */
+.touch-target {
+  min-width: var(--target);
+  min-height: var(--target);
+}
+
+/* Imagens lazy — placeholder suave */
+img[lazy] {
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+img[lazy].loaded { opacity: 1; }
+
+/* Segurança: não permita zoom duplo em elementos clicáveis */
+button, a, input, select, textarea {
+  touch-action: manipulation;
+}
+
+/* Focus visível para acessibilidade (teclado) */
+:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
