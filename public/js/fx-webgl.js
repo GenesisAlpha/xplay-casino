@@ -333,7 +333,7 @@
         canvas.style.opacity = '0';
         return;
       }
-      canvas.style.opacity = '1';
+      canvas.style.opacity = '0.6';
       if (!document.hidden) {
         const t = (now - start) * 0.001;
         if (gl && prog) {
