@@ -3,7 +3,7 @@
 const crypto = require('crypto');
 const express = require('express');
 const config = require('../config');
-const { getDb, withTransaction, getBalance, getAllBalances, recordTransaction, addVipXp } = require('../db');
+const { getDb, withTransaction, getBalance, getAllBalances, recordTransaction, addVipXp, decrementBonusWagering } = require('../db');
 const { authenticate } = require('../auth');
 const fairness = require('../fairness');
 const engine = require('../games/engine');
@@ -192,6 +192,7 @@ router.post('/games/crash/start', authenticate, (req, res) => {
         db
       );
       addVipXp(req.user.id, check.stakeCents, check.currency, db);
+      decrementBonusWagering(req.user.id, check.stakeCents, db);
 
       db.prepare(
         `INSERT INTO game_sessions
@@ -445,6 +446,7 @@ router.post('/games/slots/spin', authenticate, (req, res) => {
         db
       );
       addVipXp(req.user.id, check.stakeCents, check.currency, db);
+      decrementBonusWagering(req.user.id, check.stakeCents, db);
 
       let finalBalance = afterBet;
       if (won) {
@@ -566,6 +568,7 @@ router.post('/games/mines/start', authenticate, (req, res) => {
         db
       );
       addVipXp(req.user.id, check.stakeCents, check.currency, db);
+      decrementBonusWagering(req.user.id, check.stakeCents, db);
 
       db.prepare(
         `INSERT INTO game_sessions
@@ -806,6 +809,7 @@ router.post('/games/dice/roll', authenticate, (req, res) => {
         db
       );
       addVipXp(req.user.id, check.stakeCents, check.currency, db);
+      decrementBonusWagering(req.user.id, check.stakeCents, db);
 
       let finalBalance = afterBet;
       if (outcome.won) {
@@ -893,6 +897,7 @@ router.post('/games/plinko/drop', authenticate, (req, res) => {
         db
       );
       addVipXp(req.user.id, check.stakeCents, check.currency, db);
+      decrementBonusWagering(req.user.id, check.stakeCents, db);
 
       let finalBalance = afterBet;
       if (payoutCents > 0) {
@@ -979,6 +984,7 @@ router.post('/games/roulette/spin', authenticate, (req, res) => {
         db
       );
       addVipXp(req.user.id, check.stakeCents, check.currency, db);
+      decrementBonusWagering(req.user.id, check.stakeCents, db);
 
       let finalBalance = afterBet;
       if (outcome.won) {

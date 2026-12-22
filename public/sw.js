@@ -1,10 +1,12 @@
-/* Service Worker Orbia Casino v5 — network-first shell, bypass total para API e slots PixiJS */
-const CACHE_NAME = 'orbia-v5';
+/* Service Worker Orbia Casino v6 — network-first shell, bypass total para API, slots PixiJS e retratos */
+const CACHE_NAME = 'orbia-v6';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
   '/css/orbia.css',
   '/js/sound.js',
+  '/js/fx-webgl.js',
+  '/js/welcome-slot.js',
   '/js/games-ui.js',
   '/js/app.js',
   '/manifest.json',
@@ -35,12 +37,13 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Bypass API and slot games completely
+  // Bypass API, slot games, tiles, and large hero portraits
   if (
     url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/slots/') ||
     url.pathname.startsWith('/play/') ||
-    url.pathname.startsWith('/tiles/')
+    url.pathname.startsWith('/tiles/') ||
+    url.pathname.startsWith('/img/')
   ) {
     return;
   }

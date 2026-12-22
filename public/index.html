@@ -8,12 +8,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Orbia Casino">
-  <meta name="description" content="Orbia Casino — 12 slots de estúdio em alta definição e 5 jogos originais verificáveis com Provably Fair.">
-  <meta property="og:title" content="Orbia Casino · Slots de Estúdio &amp; Jogos Originais">
-  <meta property="og:description" content="House of Ra, Golden Papyrus, Samurai, Tropic Escape, Crash, Mines, Dice, Plinko e Roleta Europeia.">
+  <meta name="description" content="Orbia Casino — Gire grátis na entrada, libere 10 Créditos bônus e jogue 12 slots de estúdio em HD e 5 originais Provably Fair.">
+  <meta property="og:title" content="Orbia Casino · Bônus Especial de Fim de Ano">
+  <meta property="og:description" content="1 Crédito = R$ 1,00. Pacotes até 4× em bônus, 12 slots HD e 5 originais verificáveis.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://jogos.orbia.live/">
-  <title>Orbia Casino · Slots de Estúdio &amp; Originais</title>
+  <title>Orbia Casino · Slots de Estúdio &amp; Bônus Especial</title>
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/png" sizes="48x48" href="/icons/favicon.png">
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
@@ -23,6 +23,9 @@
   <link rel="stylesheet" href="/css/orbia.css">
 </head>
 <body>
+
+  <!-- Global subtle festive snow layer (pointer-events: none) -->
+  <canvas id="snowCanvas" class="snow-canvas" aria-hidden="true"></canvas>
 
   <div class="toast-container" id="toasts" aria-live="polite"></div>
 
@@ -49,6 +52,7 @@
 
       <div class="sidebar-footer">
         <button class="nav-link" id="btnAiSuggest" type="button"><span class="ico">✨</span><span>Sugestão IA</span></button>
+        <button class="nav-link" id="btnSnowSidebar" type="button"><span class="ico">❄️</span><span id="snowLabelSide">Neve ligada</span></button>
         <button class="nav-link" id="btnMuteSidebar" type="button"><span class="ico" id="muteIconSide">🔊</span><span id="muteLabelSide">Som ativado</span></button>
       </div>
     </aside>
@@ -93,6 +97,7 @@
             <span class="user-name" id="userNameTop">Jogador</span>
           </button>
 
+          <button type="button" class="icon-btn hide-xs" id="btnSnowTop" title="Alternar neve" aria-label="Alternar efeito de neve">❄️</button>
           <button type="button" class="icon-btn hide-xs" id="btnMuteTop" title="Alternar som" aria-label="Alternar som">🔊</button>
         </div>
       </header>
@@ -131,7 +136,7 @@
       <button type="button" class="icon-btn" style="width:32px;height:32px;" id="chatClose" aria-label="Fechar chat">✕</button>
     </div>
     <div class="chat-body" id="chatBody">
-      <div class="chat-msg bot">Olá! Posso recomendar slots, explicar bônus, ajudar com sua carteira ou com a verificação Provably Fair.</div>
+      <div class="chat-msg bot">Olá! Posso recomendar slots, explicar os pacotes de bônus (até 4×), ajudar com sua carteira ou com a verificação Provably Fair.</div>
     </div>
     <form class="chat-form" id="chatForm">
       <input class="input" style="min-height:40px;" id="chatInput" placeholder="Pergunte algo..." autocomplete="off">
@@ -139,37 +144,40 @@
     </form>
   </div>
 
-  <!-- Auth Modal -->
+  <!-- Auth Modal (Ultra-simplified 2-field registration + Reset flow) -->
   <div class="modal-backdrop hidden" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
     <div class="modal">
       <button type="button" class="modal-close" data-close-modal="authModal" aria-label="Fechar">✕</button>
       <div class="text-center mb-3">
         <div class="brand-mark" style="margin:0 auto 10px;width:44px;height:44px;font-size:1.3rem;">O</div>
         <h2 id="authModalTitle" style="margin:0;font-size:1.3rem;font-weight:800;">Bem-vindo ao Orbia Casino</h2>
-        <p class="muted mt-1" style="margin:4px 0 0;font-size:0.84rem;">Cadastro rápido · Libere seu bônus de boas-vindas</p>
+        <p class="muted mt-1" style="margin:4px 0 0;font-size:0.84rem;">Cadastro em 10 segundos · 1 Crédito = R$ 1,00</p>
       </div>
-      <div class="modal-tabs">
+      <div class="modal-tabs" id="authTabs">
         <button type="button" class="modal-tab active" data-auth-tab="login">Entrar</button>
         <button type="button" class="modal-tab" data-auth-tab="register">Criar Conta</button>
       </div>
 
       <form id="loginForm" class="field" style="gap:12px;">
         <div class="field">
-          <label for="loginId">Usuário ou E-mail</label>
-          <input id="loginId" class="input" type="text" placeholder="seu.usuario" autocomplete="username" required>
+          <label for="loginId">E-mail ou Usuário</label>
+          <input id="loginId" class="input" type="text" placeholder="voce@email.com" autocomplete="username" required>
         </div>
         <div class="field">
           <label for="loginPass">Senha</label>
           <input id="loginPass" class="input" type="password" placeholder="••••••" autocomplete="current-password" required>
+        </div>
+        <div class="text-right" style="margin-top:-4px;">
+          <button type="button" class="text-link-btn" id="btnOpenForgot">Esqueceu a senha?</button>
         </div>
         <p id="loginErr" class="text-danger hidden" style="margin:0;font-size:0.82rem;"></p>
         <button type="submit" class="btn btn-gold btn-lg w-full" id="btnSubmitLogin">Entrar na conta</button>
       </form>
 
       <form id="registerForm" class="field hidden" style="gap:12px;">
-        <div class="field">
-          <label for="regUsername">Usuário</label>
-          <input id="regUsername" class="input" type="text" placeholder="ex: lucas.silva" autocomplete="username" required>
+        <div id="regWelcomeBanner" class="bonus-banner hidden">
+          <strong>🎁 +10 Créditos Bônus Desbloqueados!</strong>
+          <span>Crie sua conta abaixo para creditar na hora (1 Crédito = R$ 1,00).</span>
         </div>
         <div class="field">
           <label for="regEmail">E-mail</label>
@@ -177,32 +185,49 @@
         </div>
         <div class="field">
           <label for="regPassword">Senha</label>
-          <input id="regPassword" class="input" type="password" placeholder="Mínimo 6 caracteres" autocomplete="new-password" required>
-        </div>
-        <div class="field">
-          <label for="regCurrency">Moeda principal</label>
-          <select id="regCurrency" class="select">
-            <option value="BRL">BRL — Real Brasileiro (R$)</option>
-            <option value="EUR">EUR — Euro (€)</option>
-          </select>
+          <input id="regPassword" class="input" type="password" placeholder="Mínimo 6 caracteres" autocomplete="new-password" required minlength="6">
         </div>
         <p id="regErr" class="text-danger hidden" style="margin:0;font-size:0.82rem;"></p>
-        <button type="submit" class="btn btn-gold btn-lg w-full" id="btnSubmitRegister">Criar conta grátis</button>
+        <button type="submit" class="btn btn-emerald btn-lg w-full" id="btnSubmitRegister">Criar conta e jogar</button>
+        <p class="muted text-center" style="margin:0;font-size:0.72rem;">Seu nome de jogador é gerado automaticamente e pode ser alterado no Perfil.</p>
+      </form>
+
+      <form id="forgotForm" class="field hidden" style="gap:12px;">
+        <p class="muted" style="margin:0;font-size:0.84rem;" id="forgotDesc">Informe seu e-mail para receber um código de 6 dígitos.</p>
+        <div class="field">
+          <label for="forgotEmail">E-mail</label>
+          <input id="forgotEmail" class="input" type="email" placeholder="voce@email.com" autocomplete="email" required>
+        </div>
+        <div id="forgotStep2" class="field hidden" style="gap:12px;">
+          <div class="field">
+            <label for="forgotCode">Código de 6 dígitos</label>
+            <input id="forgotCode" class="input mono" type="text" inputmode="numeric" maxlength="6" placeholder="000000">
+          </div>
+          <div class="field">
+            <label for="forgotNewPass">Nova senha</label>
+            <input id="forgotNewPass" class="input" type="password" placeholder="Mínimo 6 caracteres" minlength="6">
+          </div>
+        </div>
+        <p id="forgotMsg" class="hidden" style="margin:0;font-size:0.82rem;"></p>
+        <button type="submit" class="btn btn-gold btn-lg w-full" id="btnSubmitForgot">Enviar código</button>
+        <button type="button" class="btn btn-ghost btn-sm w-full" id="btnBackToLogin">← Voltar para entrar</button>
       </form>
     </div>
   </div>
 
   <!-- Quick Deposit Modal -->
   <div class="modal-backdrop hidden" id="depositModal" role="dialog" aria-modal="true" aria-label="Depositar">
-    <div class="modal">
+    <div class="modal modal-wide">
       <button type="button" class="modal-close" data-close-modal="depositModal" aria-label="Fechar">✕</button>
-      <h2 style="margin:0 0 4px;font-size:1.25rem;font-weight:800;">Adicionar saldo</h2>
-      <p class="muted" style="margin:0 0 16px;font-size:0.82rem;">Escolha seu método preferido abaixo.</p>
+      <h2 style="margin:0 0 4px;font-size:1.25rem;font-weight:800;">Adicionar créditos</h2>
+      <p class="muted" style="margin:0 0 14px;font-size:0.82rem;">1 Crédito = R$ 1,00 · Bônus creditado automaticamente após confirmação.</p>
       <div id="depositModalBody"></div>
     </div>
   </div>
 
   <script src="/js/sound.js"></script>
+  <script src="/js/fx-webgl.js"></script>
+  <script src="/js/welcome-slot.js"></script>
   <script src="/js/games-ui.js"></script>
   <script src="/js/app.js"></script>
 </body>

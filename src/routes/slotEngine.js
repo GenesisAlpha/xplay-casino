@@ -3,7 +3,7 @@
 const crypto = require('crypto');
 const express = require('express');
 const config = require('../config');
-const { getDb, withTransaction, getBalance, recordTransaction, addVipXp } = require('../db');
+const { getDb, withTransaction, getBalance, recordTransaction, addVipXp, decrementBonusWagering } = require('../db');
 const { authenticate } = require('../auth');
 const fairness = require('../fairness');
 const { getSlotMeta, listSlots, loadSlotEngine } = require('../slots/catalog');
@@ -174,6 +174,7 @@ router.post('/game/spin', authenticate, (req, res) => {
         db
       );
       addVipXp(req.user.id, betCents, currency, db);
+      decrementBonusWagering(req.user.id, betCents, db);
 
       let finalBalance = afterBet;
       if (held) {

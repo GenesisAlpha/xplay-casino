@@ -5,9 +5,18 @@ const config = require('../config');
 const { getDb, getAllBalances } = require('../db');
 const { authenticate, createRateLimiter } = require('../auth');
 const payments = require('../payments');
+const { listPackages } = require('../payments/packages');
 
 const router = express.Router();
 const payLimiter = createRateLimiter({ windowMs: 60_000, max: 20, keyPrefix: 'payments' });
+
+router.get('/payments/packages', (req, res) => {
+  const currency = config.normalizeCurrency(req.query.currency, 'BRL');
+  res.json({
+    currency,
+    packages: listPackages(currency),
+  });
+});
 
 router.get('/payments/methods', (req, res) => {
   const currency = config.normalizeCurrency(req.query.currency, 'BRL');
@@ -27,9 +36,10 @@ router.get('/payments/methods', (req, res) => {
 router.post('/payments/deposit', authenticate, payLimiter, async (req, res) => {
   try {
     const currency = config.normalizeCurrency(req.body?.currency, req.user.preferred_currency);
-    const amountCents = config.parsePositiveAmountToCents(req.body?.amount);
-    if (!amountCents) {
-      return res.status(400).json({ error: 'valor_invalido', message: 'Informe um valor de deposito valido.' });
+    const packageId = req.body?.packageId ? String(req.body.packageId).trim() : undefined;
+    const amountCents = packageId ? null : config.parsePositiveAmountToCents(req.body?.amount);
+    if (!packageId && !amountCents) {
+      return res.status(400).json({ error: 'valor_invalido', message: 'Informe um valor de depósito válido.' });
     }
     const preferredProvider = req.body?.provider ? String(req.body.provider).trim() : undefined;
     const out = await payments.initiateDeposit({
@@ -37,6 +47,9 @@ router.post('/payments/deposit', authenticate, payLimiter, async (req, res) => {
       currency,
       amountCents,
       preferredProvider,
+      packageId,
+      cpf: req.body?.cpf,
+      fullName: req.body?.fullName,
     });
     res.status(201).json({ ok: true, ...out });
   } catch (err) {
@@ -44,7 +57,22 @@ router.post('/payments/deposit', authenticate, payLimiter, async (req, res) => {
       return res.status(err.status).json({ error: err.message, message: err.message });
     }
     console.error('[payments/deposit]', err);
-    res.status(500).json({ error: 'erro_interno', message: 'Falha ao iniciar deposito.' });
+    res.status(500).json({ error: 'erro_interno', message: 'Falha ao iniciar depósito.' });
+  }
+});
+
+router.get('/payments/:id/status', authenticate, async (req, res) => {
+  const paymentId = Number.parseInt(req.params.id, 10);
+  if (!Number.isInteger(paymentId) || paymentId <= 0) {
+    return res.status(400).json({ error: 'id_invalido', message: 'ID de pagamento inválido.' });
+  }
+  try {
+    const out = await payments.checkAndSyncPaymentStatus(paymentId, req.user);
+    res.json({ ok: true, ...out });
+  } catch (err) {
+    if (err.status) return res.status(err.status).json({ error: err.message, message: err.message });
+    console.error('[payments/status]', err);
+    res.status(500).json({ error: 'erro_interno' });
   }
 });
 
@@ -152,21 +180,30 @@ router.post('/webhooks/stripe', (req, res) => {
 });
 
 router.post('/webhooks/pixgo', (req, res) => {
-  const sig = req.headers['x-pixgo-signature'] || req.headers['x-webhook-signature'];
-  const check = payments.PROVIDERS.pixgo.verifyWebhookSignature(req.rawBody, sig);
+  const sig = req.headers['x-webhook-signature'] || req.headers['x-pixgo-signature'];
+  const ts = req.headers['x-webhook-timestamp'];
+  const check = payments.PROVIDERS.pixgo.verifyWebhookSignature(req.rawBody, sig, ts);
   if (!check.ok) {
-    return res.status(400).json({ error: 'webhook_invalido', reason: check.reason });
+    return res.status(401).json({ error: 'webhook_invalido', reason: check.reason });
   }
   const event = req.body || {};
-  const status = String(event.status || event.event || '').toLowerCase();
-  if (['paid', 'completed', 'confirmed', 'charge.paid'].includes(status)) {
-    const ref = event.charge_id || event.id || event.txid || event.data?.id;
+  const evtName = String(req.headers['x-webhook-event'] || event.event || event.status || '').toLowerCase();
+  const ref =
+    event.payment_id ||
+    event.charge_id ||
+    event.id ||
+    event.txid ||
+    event.data?.payment_id ||
+    event.data?.id;
+  const eventId = event.event_id || (ts && ref ? `pixgo-${evtName}-${ref}-${ts}` : `pixgo-${evtName}-${ref}`);
+
+  if (['payment.completed', 'paid', 'completed', 'confirmed', 'charge.paid'].includes(evtName)) {
     if (!ref) return res.status(400).json({ error: 'referencia_ausente' });
     try {
       const out = payments.confirmPaymentByReference({
         provider: 'pixgo',
         externalReference: String(ref),
-        eventId: event.event_id || `pixgo-${ref}`,
+        eventId,
         rawPayload: event,
       });
       return res.json({ received: true, alreadyProcessed: out.alreadyProcessed });
@@ -176,7 +213,32 @@ router.post('/webhooks/pixgo', (req, res) => {
       return res.status(500).json({ error: 'erro_interno' });
     }
   }
-  res.json({ received: true, ignored: status });
+
+  if (['payment.expired', 'expired', 'payment.cancelled', 'cancelled'].includes(evtName)) {
+    if (!ref) return res.status(400).json({ error: 'referencia_ausente' });
+    const out = payments.markPaymentStatusByReference({
+      provider: 'pixgo',
+      externalReference: String(ref),
+      targetStatus: 'rejected',
+      eventId,
+      rawPayload: event,
+    });
+    return res.json({ received: true, status: 'rejected', ...out });
+  }
+
+  if (['payment.refunded', 'refunded'].includes(evtName)) {
+    if (!ref) return res.status(400).json({ error: 'referencia_ausente' });
+    const out = payments.markPaymentStatusByReference({
+      provider: 'pixgo',
+      externalReference: String(ref),
+      targetStatus: 'refunded',
+      eventId,
+      rawPayload: event,
+    });
+    return res.json({ received: true, status: 'refunded', ...out });
+  }
+
+  res.json({ received: true, ignored: evtName });
 });
 
 router.post('/webhooks/crypto', (req, res) => {

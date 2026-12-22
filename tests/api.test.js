@@ -14,6 +14,7 @@ process.env.NODE_ENV = 'test';
 process.env.DB_PATH = dbFile;
 process.env.JWT_SECRET = 'test-secret-with-more-than-24-characters-ok';
 process.env.ALLOW_DEMO_PAYMENTS = 'true';
+process.env.PIXGO_WEBHOOK_SECRET = 'test-pixgo-webhook-secret-2026';
 process.env.APP_URL = 'http://localhost:0';
 process.env.CORS_ORIGINS = 'https://jogos.orbia.live';
 
@@ -349,4 +350,137 @@ test('backup-sqlite.js creates verified snapshot', () => {
   assert.ok(fs.existsSync(parsed.backup));
   assert.ok(parsed.size_bytes > 0);
   assert.ok(getDb());
+});
+
+test('v4: simplified register, welcomeReward, pkg_50 bonus + rollover, official PixGo webhook & password reset', async () => {
+  const crypto = require('node:crypto');
+
+  // 1) Official packages endpoint
+  const pkgs = await req('/api/payments/packages?currency=BRL');
+  assert.equal(pkgs.status, 200);
+  assert.equal(pkgs.data.packages.length, 4);
+  const pkg50 = pkgs.data.packages.find((p) => p.id === 'pkg_50');
+  assert.equal(pkg50.paid, 50);
+  assert.equal(pkg50.bonus, 100);
+  assert.equal(pkg50.total, 150);
+
+  // 2) Simplified registration (email + password only, auto username + welcomeReward)
+  const reg = await req('/api/auth/register', {
+    method: 'POST',
+    body: { email: 'vip.v4@orbia.test', password: 'password123', welcomeReward: true, preferredCurrency: 'BRL' },
+  });
+  assert.equal(reg.status, 201);
+  assert.ok(reg.data.user.username.length >= 3);
+  assert.equal(reg.data.welcomeBonusCredited, 10);
+  assert.equal(reg.data.balances.BRL, 10);
+  assert.equal(reg.data.user.bonusWageringRemaining, 50); // 10 * 5x
+  const token = reg.data.token;
+
+  // 3) Buy pkg_50 with valid CPF (generated valid check digits for 52998224725)
+  const dep = await req('/api/payments/deposit', {
+    method: 'POST',
+    token,
+    body: { currency: 'BRL', packageId: 'pkg_50', cpf: '529.982.247-25' },
+  });
+  assert.equal(dep.status, 201);
+  assert.equal(dep.data.payment.amount, 50);
+  assert.equal(dep.data.payment.bonusAmount, 100);
+  const extRef = dep.data.payment.externalReference;
+  const payId = dep.data.payment.id;
+
+  // Profile exposes masked CPF only
+  const prof = await req('/api/profile', { token });
+  assert.equal(prof.data.user.hasCpf, true);
+  assert.equal(prof.data.user.cpfMasked, '***.***.***-25');
+
+  // 4) Official PixGo webhook HMAC-SHA256("${timestamp}.${rawBody}")
+  const whBody = JSON.stringify({ event: 'payment.completed', payment_id: extRef });
+  const ts = String(Math.floor(Date.now() / 1000));
+  const goodSig = crypto
+    .createHmac('sha256', process.env.PIXGO_WEBHOOK_SECRET)
+    .update(`${ts}.${whBody}`)
+    .digest('hex');
+
+  const badWh = await fetch(`${baseUrl}/api/webhooks/pixgo`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Webhook-Timestamp': ts,
+      'X-Webhook-Signature': 'deadbeef',
+    },
+    body: whBody,
+  });
+  assert.equal(badWh.status, 401);
+
+  const okWh = await fetch(`${baseUrl}/api/webhooks/pixgo`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Webhook-Event': 'payment.completed',
+      'X-Webhook-Timestamp': ts,
+      'X-Webhook-Signature': goodSig,
+    },
+    body: whBody,
+  });
+  assert.equal(okWh.status, 200);
+  const okData = await okWh.json();
+  assert.equal(okData.received, true);
+
+  // Replay webhook must NOT double-credit
+  const replayWh = await fetch(`${baseUrl}/api/webhooks/pixgo`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Webhook-Event': 'payment.completed',
+      'X-Webhook-Timestamp': ts,
+      'X-Webhook-Signature': goodSig,
+    },
+    body: whBody,
+  });
+  const replayData = await replayWh.json();
+  assert.equal(replayData.alreadyProcessed, true);
+
+  // Balance: 10 (welcome) + 50 (paid) + 100 (bonus) = 160
+  const st = await req(`/api/payments/${payId}/status`, { token });
+  assert.equal(st.status, 200);
+  assert.equal(st.data.status, 'completed');
+  assert.equal(st.data.balances.BRL, 160);
+
+  // Rollover incremented by 100 * 5 = 500 -> total 550; placing a 5 BRL bet decrements to 545
+  const preBetProf = await req('/api/profile', { token });
+  assert.equal(preBetProf.data.user.bonusWageringRemaining, 550);
+  const dice = await req('/api/games/dice/roll', {
+    method: 'POST',
+    token,
+    body: { stake: 5, currency: 'BRL', target: 50, condition: 'under' },
+  });
+  assert.equal(dice.status, 200);
+  const postBetProf = await req('/api/profile', { token });
+  assert.equal(postBetProf.data.user.bonusWageringRemaining, 545);
+
+  // 5) Password reset flow (Resend dry-run)
+  const forgot = await req('/api/auth/forgot-password', {
+    method: 'POST',
+    body: { email: 'vip.v4@orbia.test' },
+  });
+  assert.equal(forgot.status, 200);
+  // Seed known reset code hash in DB to test reset verification
+  const db = getDb();
+  const knownCode = '654321';
+  const codeHash = crypto.createHash('sha256').update(knownCode).digest('hex');
+  db.prepare('UPDATE password_resets SET code_hash = ? WHERE user_id = ? AND used = 0').run(
+    codeHash,
+    reg.data.user.id
+  );
+  const reset = await req('/api/auth/reset-password', {
+    method: 'POST',
+    body: { email: 'vip.v4@orbia.test', code: knownCode, newPassword: 'newPassword!2026' },
+  });
+  assert.equal(reset.status, 200);
+  const relogin = await req('/api/auth/login', {
+    method: 'POST',
+    body: { email: 'vip.v4@orbia.test', password: 'newPassword!2026' },
+  });
+  assert.equal(relogin.status, 200);
+  assert.ok(relogin.data.token);
 });

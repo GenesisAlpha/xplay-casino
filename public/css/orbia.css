@@ -1593,3 +1593,539 @@ table.data-table {
   .slot-card:active .slot-card-overlay { opacity: 0; }
   .theater-stage { height: 62vh; min-height: 340px; border-radius: 14px; }
 }
+
+/* ============================================================================
+   Orbia Casino v4 — Immersive Hero, Lightfall, Snow, Welcome Slot & Packages
+   ============================================================================ */
+
+/* Global festive snow canvas (behind modals, above bg, zero pointer intercept) */
+.snow-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 5;
+  transition: opacity 0.35s ease;
+}
+
+.app-shell { position: relative; z-index: 10; }
+.modal-wide { max-width: 560px; }
+
+/* Subtle festive micro-string-lights along top edge of Hero */
+.hero-lights {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 14px;
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  padding: 0 24px;
+  pointer-events: none;
+  z-index: 3;
+}
+.hero-lights span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #fde68a;
+  box-shadow: 0 0 8px #f5b82e, 0 0 14px rgba(245, 184, 46, 0.65);
+  animation: orbiaBulbTwinkle 2.8s ease-in-out infinite;
+}
+.hero-lights span:nth-child(3n) {
+  background: #34d399;
+  box-shadow: 0 0 8px #10b981;
+  animation-delay: 0.9s;
+}
+.hero-lights span:nth-child(3n + 1) {
+  background: #fca5a5;
+  box-shadow: 0 0 8px #ef4444;
+  animation-delay: 1.7s;
+}
+@keyframes orbiaBulbTwinkle {
+  0%, 100% { opacity: 0.92; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.75); }
+}
+
+/* Hero Lightfall WebGL2 layer */
+.hero-lightfall {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.85;
+}
+
+/* ShinyText headline sweep (ReactBits ShinyText) */
+.shiny-text {
+  background: linear-gradient(110deg, #ffd363 20%, #fff7d6 45%, #f5b82e 55%, #fb923c 80%);
+  background-size: 220% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: orbiaShinySweep 4.5s linear infinite;
+}
+@keyframes orbiaShinySweep {
+  to { background-position: -220% center; }
+}
+
+/* StarBorder animated golden frame (ReactBits StarBorder) */
+.star-border {
+  position: relative;
+  border-radius: 22px;
+  padding: 2px;
+  overflow: hidden;
+  background: rgba(245, 184, 46, 0.25);
+  box-shadow: 0 24px 64px -20px rgba(0, 0, 0, 0.9), 0 0 36px -14px rgba(245, 184, 46, 0.4);
+}
+.star-border::before {
+  content: '';
+  position: absolute;
+  inset: -60%;
+  background: conic-gradient(from 0deg, transparent 0deg, #fde68a 42deg, #f5b82e 78deg, transparent 120deg, transparent 180deg, #34d399 218deg, transparent 260deg);
+  animation: orbiaStarSpin 6s linear infinite;
+  z-index: 0;
+}
+.star-border > * {
+  position: relative;
+  z-index: 1;
+}
+@keyframes orbiaStarSpin {
+  to { transform: rotate(360deg); }
+}
+
+/* SpotlightCard mouse glow (ReactBits SpotlightCard) */
+.spotlight-card {
+  position: relative;
+  overflow: hidden;
+  --spot-x: 50%;
+  --spot-y: 50%;
+}
+.spotlight-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(280px circle at var(--spot-x) var(--spot-y), rgba(255, 211, 99, 0.16), transparent 65%);
+  transition: opacity 0.22s ease;
+}
+.spotlight-card:hover::after { opacity: 1; }
+
+/* Visitor Hero (Tiger Emperor + Headline + Playable Welcome Slot) */
+.hero-v4 {
+  position: relative;
+  overflow: hidden;
+  border-radius: 28px;
+  border: 1px solid rgba(245, 184, 46, 0.34);
+  background:
+    radial-gradient(640px 380px at 42% 35%, rgba(220, 38, 38, 0.18), transparent 65%),
+    radial-gradient(540px 360px at 78% 45%, rgba(245, 184, 46, 0.2), transparent 62%),
+    radial-gradient(420px 300px at 12% 88%, rgba(16, 185, 129, 0.14), transparent 60%),
+    linear-gradient(130deg, #070a12 0%, #100e17 55%, #0c1322 100%);
+  padding: 34px 32px 30px;
+  display: grid;
+  grid-template-columns: 1.02fr 0.78fr 0.98fr;
+  gap: 22px;
+  align-items: center;
+  box-shadow: 0 32px 80px -28px rgba(0, 0, 0, 0.95);
+}
+.hero-v4 > *:not(.hero-lightfall):not(.hero-lights) {
+  position: relative;
+  z-index: 2;
+}
+.hero-v4 h1 {
+  margin: 12px 0 12px;
+  font-size: clamp(1.85rem, 3.1vw, 2.75rem);
+  line-height: 1.06;
+  letter-spacing: -0.032em;
+  font-weight: 800;
+}
+.hero-v4 p {
+  color: #cbd5e1;
+  font-size: 0.95rem;
+  margin: 0 0 16px;
+  max-width: 44ch;
+}
+
+.hero-jackpot-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: rgba(6, 9, 16, 0.72);
+  border: 1px solid rgba(245, 184, 46, 0.36);
+  margin-bottom: 16px;
+}
+.hero-jackpot-pill small {
+  display: block;
+  font-size: 0.63rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.hero-jackpot-pill strong {
+  font-family: var(--mono);
+  font-size: 1.15rem;
+  color: var(--gold-bright);
+  font-weight: 800;
+}
+
+.hero-mascot-col {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  position: relative;
+}
+.hero-mascot-img {
+  width: 100%;
+  max-width: 300px;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 24px;
+  -webkit-mask-image: radial-gradient(circle at 50% 48%, #000 58%, transparent 96%);
+  mask-image: radial-gradient(circle at 50% 48%, #000 58%, transparent 96%);
+  filter: drop-shadow(0 20px 38px rgba(245, 184, 46, 0.28));
+  animation: orbiaTigerFloat 5.2s ease-in-out infinite;
+  user-select: none;
+  pointer-events: none;
+}
+@keyframes orbiaTigerFloat {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-7px) rotate(0.6deg); }
+}
+
+/* Logged-in Hero with Fortune Empress */
+.hero-vip-v4 {
+  grid-template-columns: 1.08fr 0.62fr 0.92fr;
+}
+
+/* Playable Welcome Slot */
+.wslot-frame { width: 100%; }
+.wslot-inner {
+  background: linear-gradient(160deg, #1b0e14 0%, #0d1322 55%, #090d16 100%);
+  border-radius: 20px;
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+  position: relative;
+  overflow: hidden;
+}
+.wslot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.wslot-rate {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #fde68a;
+}
+.wslot-spins {
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: var(--emerald-bright);
+}
+.wslot-reels {
+  position: relative;
+  padding: 10px;
+  border-radius: 16px;
+  background: #070910;
+  border: 1px solid rgba(245, 184, 46, 0.34);
+  box-shadow: inset 0 6px 24px rgba(0, 0, 0, 0.8);
+}
+.wslot-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.wslot-cell {
+  aspect-ratio: 1.08 / 1;
+  border-radius: 12px;
+  background: radial-gradient(circle at 50% 30%, #23283d, #0d111d);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+.wslot-cell svg { width: 82%; height: 82%; display: block; }
+.wslot-cell.spin {
+  animation: slotBlur 0.2s infinite alternate;
+  filter: blur(1px);
+}
+.wslot-cell.win {
+  border-color: var(--gold-bright);
+  background: radial-gradient(circle at 50% 35%, rgba(245, 184, 46, 0.38), #1c1306);
+  box-shadow: 0 0 22px rgba(245, 184, 46, 0.55);
+  transform: scale(1.05);
+}
+.wslot-payline {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, #fde68a, #f5b82e, #fde68a, transparent);
+  box-shadow: 0 0 12px #f5b82e;
+  transform: translateY(-50%);
+  pointer-events: none;
+  z-index: 3;
+}
+.wslot-result {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 9px 12px;
+  text-align: center;
+  display: grid;
+  gap: 2px;
+}
+.wslot-result strong { font-size: 0.82rem; color: var(--gold-bright); }
+.wslot-result span { font-size: 0.72rem; color: #cbd5e1; }
+.wslot-result.unlocked {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.45);
+}
+.wslot-result.unlocked strong { color: #6ee7b7; }
+.wslot-actions { display: grid; gap: 7px; }
+.wslot-link {
+  border: none;
+  background: transparent;
+  color: #fde68a;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 4px;
+  text-align: center;
+}
+.wslot-link:hover { text-decoration: underline; }
+
+.cta-pulse {
+  animation: orbiaPulseCta 2s ease-in-out infinite;
+}
+@keyframes orbiaPulseCta {
+  0%, 100% { box-shadow: 0 8px 26px -6px rgba(245, 184, 46, 0.55); }
+  50% { box-shadow: 0 0 0 6px rgba(245, 184, 46, 0.18), 0 12px 34px -4px rgba(52, 211, 153, 0.48); }
+}
+
+/* Credit Bonus Packages Section */
+.pkg-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+}
+.pkg-card {
+  background: linear-gradient(155deg, #101728 0%, #0b101d 100%);
+  border: 1px solid var(--border-strong);
+  border-radius: 20px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+.pkg-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(245, 184, 46, 0.65);
+  box-shadow: 0 22px 44px -18px rgba(245, 184, 46, 0.3);
+}
+.pkg-card.pkg-popular {
+  border-color: rgba(245, 184, 46, 0.65);
+  background: linear-gradient(155deg, #1f1709 0%, #0f1524 100%);
+  box-shadow: 0 18px 42px -18px rgba(245, 184, 46, 0.35);
+}
+.pkg-card.pkg-vip {
+  border-color: rgba(220, 38, 38, 0.55);
+  background: linear-gradient(155deg, #210e15 0%, #101424 100%);
+  box-shadow: 0 18px 42px -18px rgba(220, 38, 38, 0.32);
+}
+.pkg-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.pkg-mult {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: rgba(245, 184, 46, 0.2);
+  color: var(--gold-bright);
+}
+.pkg-vip .pkg-mult { background: rgba(220, 38, 38, 0.28); color: #fecaca; }
+.pkg-pay { font-size: 0.84rem; color: var(--text-muted); font-weight: 600; }
+.pkg-get {
+  font-family: var(--mono);
+  font-size: 1.55rem;
+  font-weight: 800;
+  color: var(--emerald-bright);
+  line-height: 1.1;
+}
+.pkg-bonus { font-size: 0.76rem; color: #fde68a; font-weight: 700; }
+.pkg-cta {
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+/* Deposit package selector pills */
+.dep-pkg-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+.dep-pkg-pill {
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elev);
+  border-radius: 12px;
+  padding: 10px 12px;
+  cursor: pointer;
+  text-align: left;
+  display: grid;
+  gap: 2px;
+  transition: all 0.16s ease;
+}
+.dep-pkg-pill:hover { border-color: rgba(245, 184, 46, 0.5); }
+.dep-pkg-pill.active {
+  border-color: var(--gold-bright);
+  background: rgba(245, 184, 46, 0.12);
+  box-shadow: 0 0 0 1px rgba(245, 184, 46, 0.35);
+}
+.dep-pkg-pill strong { font-family: var(--mono); font-size: 0.92rem; color: var(--text); }
+.dep-pkg-pill span { font-size: 0.74rem; color: var(--emerald-bright); font-weight: 700; }
+
+/* Auth modal helpers */
+.bonus-banner {
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.45);
+  border-radius: 12px;
+  padding: 10px 12px;
+  text-align: center;
+  display: grid;
+  gap: 2px;
+}
+.bonus-banner strong { font-size: 0.86rem; color: #6ee7b7; }
+.bonus-banner span { font-size: 0.74rem; color: #d1fae5; }
+.text-link-btn {
+  border: none;
+  background: transparent;
+  color: var(--gold-bright);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 0;
+}
+.text-link-btn:hover { text-decoration: underline; }
+
+/* Celebration FX (FallingCoins + ConfettiBurst + ClickSpark) */
+.orbia-celebration {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 90;
+}
+.orbia-confetti {
+  position: absolute;
+  top: -12px;
+  width: 8px;
+  height: 12px;
+  border-radius: 2px;
+  animation: orbiaConfettiPop 1.8s ease-out forwards;
+}
+@keyframes orbiaConfettiPop {
+  0% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+  100% { transform: translate(var(--drift, 40px), 340px) rotate(560deg); opacity: 0; }
+}
+.orbia-coin {
+  position: absolute;
+  top: -24px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fef9c3, #f5b82e 60%, #b45309);
+  border: 1.5px solid #fde68a;
+  color: #451a03;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 900;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 4px 12px rgba(245, 184, 46, 0.5);
+  animation: orbiaCoinDrop 1.45s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+}
+@keyframes orbiaCoinDrop {
+  0% { transform: translateY(0) rotateY(0deg); opacity: 1; }
+  85% { opacity: 1; }
+  100% { transform: translateY(320px) rotateY(720deg); opacity: 0; }
+}
+.orbia-click-spark {
+  position: fixed;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 2px solid rgba(253, 230, 138, 0.85);
+  transform: translate(-50%, -50%) scale(0.2);
+  pointer-events: none;
+  z-index: 95;
+  animation: orbiaSparkOut 0.45s ease-out forwards;
+}
+@keyframes orbiaSparkOut {
+  to { transform: translate(-50%, -50%) scale(1.6); opacity: 0; }
+}
+
+.pay-timer {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--gold-bright);
+}
+.cpf-saved-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--emerald-bg);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  font-size: 0.8rem;
+}
+
+@media (max-width: 1180px) {
+  .hero-v4, .hero-vip-v4 { grid-template-columns: 1fr 1fr; }
+  .hero-mascot-col { display: none; }
+  .pkg-grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 820px) {
+  .hero-v4, .hero-vip-v4 {
+    grid-template-columns: 1fr;
+    padding: 22px 16px 20px;
+    gap: 16px;
+  }
+  .hero-mascot-col { display: flex; order: -1; }
+  .hero-mascot-img { max-width: 190px; }
+  .hero-v4 h1 { font-size: 1.7rem; }
+  .pkg-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .pkg-card { padding: 13px; }
+  .pkg-get { font-size: 1.25rem; }
+}
+@media (max-width: 480px) {
+  .dep-pkg-grid { grid-template-columns: 1fr; }
+  .hero-jackpot-pill { width: 100%; justify-content: space-between; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shiny-text, .star-border::before, .hero-mascot-img, .cta-pulse, .hero-lights span {
+    animation: none !important;
+  }
+}

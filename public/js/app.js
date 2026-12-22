@@ -95,14 +95,14 @@
           <linearGradient id="orbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#330b20"/><stop offset="100%" stop-color="#090d16"/></linearGradient>
         </defs>
         <rect width="320" height="240" fill="url(#orbg)"/>
-        <circle cx="160" cy="120" r="82" fill="#0d111b" stroke="#f5b82e" stroke-width="6"/>
-        <g stroke-width="18" fill="none">
-          <circle cx="160" cy="120" r="64" stroke="#ef4444" stroke-dasharray="22 22"/>
-          <circle cx="160" cy="120" r="64" stroke="#111827" stroke-dasharray="22 22" stroke-dashoffset="22"/>
-          <circle cx="160" cy="120" r="64" stroke="#10b981" stroke-dasharray="16 400" stroke-dashoffset="6"/>
+        <circle cx="160" cy="130" r="66" fill="#0d111b" stroke="#f5b82e" stroke-width="5"/>
+        <g stroke-width="14" fill="none">
+          <circle cx="160" cy="130" r="51" stroke="#ef4444" stroke-dasharray="18 18"/>
+          <circle cx="160" cy="130" r="51" stroke="#111827" stroke-dasharray="18 18" stroke-dashoffset="18"/>
+          <circle cx="160" cy="130" r="51" stroke="#10b981" stroke-dasharray="13 330" stroke-dashoffset="5"/>
         </g>
-        <circle cx="160" cy="120" r="42" fill="#090d16" stroke="#f5b82e" stroke-width="2"/>
-        <text x="160" y="130" text-anchor="middle" fill="#ffd363" font-family="JetBrains Mono,monospace" font-weight="800" font-size="28">36×</text>
+        <circle cx="160" cy="130" r="32" fill="#090d16" stroke="#f5b82e" stroke-width="2"/>
+        <text x="160" y="138" text-anchor="middle" fill="#ffd363" font-family="JetBrains Mono,monospace" font-weight="800" font-size="22">36×</text>
       </svg>`,
   };
 
@@ -114,11 +114,37 @@
     currency: localStorage.getItem(CURR_KEY) || 'BRL',
     slots: [],
     originals: [],
+    packages: [],
     plinkoTables: null,
     searchQuery: '',
     feedTimer: null,
     balSyncTimer: null,
+    payPollTimer: null,
+    payCountdownTimer: null,
+    lightfallHandle: null,
+    snowHandle: null,
+    pendingPackageId: null,
   };
+
+  function stopPayTimers() {
+    if (state.payPollTimer) { clearInterval(state.payPollTimer); state.payPollTimer = null; }
+    if (state.payCountdownTimer) { clearInterval(state.payCountdownTimer); state.payCountdownTimer = null; }
+  }
+
+  function formatCpfInput(raw) {
+    const d = String(raw || '').replace(/\D+/g, '').slice(0, 14);
+    if (d.length <= 11) {
+      return d
+        .replace(/^(\d{3})(\d)/, '$1.$2')
+        .replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3')
+        .replace(/^(\d{3})\.(\d{3})\.(\d{3})(\d)/, '$1.$2.$3-$4');
+    }
+    return d
+      .replace(/^(\d{2})(\d)/, '$1.$2')
+      .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
+      .replace(/\.(\d{3})(\d)/, '.$1/$2')
+      .replace(/(\d{4})(\d)/, '$1-$2');
+  }
 
   const $ = (sel, el = document) => el.querySelector(sel);
   const $$ = (sel, el = document) => Array.from(el.querySelectorAll(sel));
@@ -272,6 +298,7 @@
   function closeModal(id) {
     const m = document.getElementById(id);
     if (!m) return;
+    if (id === 'depositModal') stopPayTimers();
     m.classList.add('hidden');
     if ($$('.modal-backdrop:not(.hidden)').length === 0) {
       document.body.classList.remove('modal-open');
@@ -279,23 +306,41 @@
   }
 
   function setAuthTab(tab) {
+    const isForgot = tab === 'forgot';
+    const tabsEl = $('#authTabs');
+    if (tabsEl) tabsEl.classList.toggle('hidden', isForgot);
     $$('[data-auth-tab]').forEach((t) => t.classList.toggle('active', t.dataset.authTab === tab));
     $('#loginForm').classList.toggle('hidden', tab !== 'login');
     $('#registerForm').classList.toggle('hidden', tab !== 'register');
+    const forgotForm = $('#forgotForm');
+    if (forgotForm) forgotForm.classList.toggle('hidden', !isForgot);
     $('#loginErr').classList.add('hidden');
     $('#regErr').classList.add('hidden');
+    const banner = $('#regWelcomeBanner');
+    if (banner) {
+      banner.classList.toggle('hidden', !(tab === 'register' && window.OrbiaWelcomeSlot?.isUnlocked()));
+    }
+    if (isForgot) {
+      $('#forgotStep2')?.classList.add('hidden');
+      $('#forgotMsg')?.classList.add('hidden');
+      const btn = $('#btnSubmitForgot');
+      if (btn) { btn.dataset.step = '1'; btn.textContent = 'Enviar código'; }
+    }
   }
 
   function openAuthModal(tab = 'login') {
     setAuthTab(tab);
-    $('#regCurrency').value = state.currency;
     openModal('authModal');
   }
 
-  async function openDepositModal() {
-    if (!state.token) { openAuthModal('register'); return; }
+  async function openDepositModal(packageId = null) {
+    if (!state.token) {
+      if (packageId) state.pendingPackageId = packageId;
+      openAuthModal('register');
+      return;
+    }
     openModal('depositModal');
-    await mountPaymentPanel($('#depositModalBody'), { compact: true });
+    await mountPaymentPanel($('#depositModalBody'), { compact: true, selectedPackageId: packageId });
   }
 
   // ── Router ───────────────────────────────────────────────────────────────
@@ -323,8 +368,10 @@
 
   async function renderRoute() {
     window.OrbiaGamesUI.cleanup();
+    stopPayTimers();
     if (state.feedTimer) { clearInterval(state.feedTimer); state.feedTimer = null; }
     if (state.balSyncTimer) { clearInterval(state.balSyncTimer); state.balSyncTimer = null; }
+    if (state.lightfallHandle) { state.lightfallHandle.destroy(); state.lightfallHandle = null; }
 
     const raw = getRoute();
     const route = raw.split('?')[0];
@@ -411,45 +458,125 @@
     });
   }
 
-  // ── View: AAA Lobby ──────────────────────────────────────────────────────
+  const FALLBACK_PACKAGES = [
+    { id: 'pkg_10', title: 'Iniciante', paid: 10, bonus: 10, total: 20, multiplier: '2×', badge: 'Dobro na 1ª Recarga', popular: false, vip: false },
+    { id: 'pkg_50', title: 'Clássico', paid: 50, bonus: 100, total: 150, multiplier: '3×', badge: 'Triplo Bônus', popular: false, vip: false },
+    { id: 'pkg_100', title: 'Ouro', paid: 100, bonus: 200, total: 300, multiplier: '3×', badge: 'Mais Popular', popular: true, vip: false },
+    { id: 'pkg_500', title: 'VIP Fim de Ano', paid: 500, bonus: 1500, total: 2000, multiplier: '4×', badge: 'VIP Fim de Ano', popular: false, vip: true },
+  ];
+
+  function getPackagesList() {
+    return state.packages && state.packages.length ? state.packages : FALLBACK_PACKAGES;
+  }
+
+  function packagesSectionHtml() {
+    const pkgs = getPackagesList();
+    const sym = state.currency === 'EUR' ? '€' : 'R$';
+    const unitLabel = state.currency === 'EUR' ? '€ 1,00' : 'R$ 1,00';
+    return `
+      <div class="section-head" id="pacotes">
+        <div>
+          <h2>Pacotes de Créditos <span class="muted" style="font-size:0.86rem;font-weight:600;">· 1 Crédito = ${unitLabel}</span></h2>
+        </div>
+        <span class="badge badge-gold">🎁 Bônus de Fim de Ano até 4×</span>
+      </div>
+      <div class="pkg-grid" id="lobbyPackagesGrid">
+        ${pkgs.map((p) => `
+          <button type="button" class="spotlight-card pkg-card ${p.popular ? 'pkg-popular' : ''} ${p.vip ? 'pkg-vip' : ''}" data-buy-pkg="${esc(p.id)}">
+            <div class="pkg-top">
+              <span class="badge ${p.vip ? 'badge-danger' : p.popular ? 'badge-gold' : 'badge-emerald'}">${esc(p.badge)}</span>
+              <span class="pkg-mult">${esc(p.multiplier)}</span>
+            </div>
+            <div class="pkg-pay">Coloque ${sym} ${Number(p.paid).toLocaleString('pt-BR')}</div>
+            <div class="pkg-get">Receba ${Number(p.total).toLocaleString('pt-BR')} Créditos</div>
+            <div class="pkg-bonus">+${Number(p.bonus).toLocaleString('pt-BR')} Créditos de bônus</div>
+            <div class="pkg-cta">
+              <span class="btn ${p.popular ? 'btn-gold' : p.vip ? 'btn-danger' : 'btn-emerald'} btn-sm w-full">Ativar ${esc(p.multiplier)} Agora</span>
+            </div>
+          </button>`).join('')}
+      </div>`;
+  }
+
+  // ── View: AAA Lobby v4 ───────────────────────────────────────────────────
   async function renderLobby(root) {
     const heroSlugs = ['house-of-ra', 'samurai', 'golden-papyrus', 'tropic-escape'];
     const heroSlots = heroSlugs.map((slug) => state.slots.find((s) => s.slug === slug)).filter(Boolean);
+    const bulbs = Array.from({ length: 18 }, () => '<span></span>').join('');
+    const isLogged = Boolean(state.token && state.user);
+
+    const heroHtml = isLogged
+      ? `
+        <section class="hero-v4 hero-vip-v4">
+          <canvas class="hero-lightfall" id="heroLightfall" aria-hidden="true"></canvas>
+          <div class="hero-lights" aria-hidden="true">${bulbs}</div>
+          <div>
+            <span class="badge badge-gold"><span class="pulse-dot"></span> Clube Orbia · ${esc(state.vip?.name || 'Bronze')}</span>
+            <h1>Olá, <span class="shiny-text">${esc(state.user.username)}</span>! Sua fortuna espera.</h1>
+            <p>1 Crédito = ${state.currency === 'EUR' ? '€ 1,00' : 'R$ 1,00'}. Aproveite os pacotes de Fim de Ano com até 4× em bônus ou entre direto nos 12 slots de estúdio.</p>
+            <div class="flex flex-wrap gap-2">
+              <a href="#/slot/house-of-ra" class="btn btn-gold btn-lg">Jogar House of Ra</a>
+              <button type="button" class="btn btn-emerald btn-lg" id="heroOpenDeposit">+ Adicionar Créditos</button>
+            </div>
+            <div class="hero-trust">
+              <span>✓ 12 Slots PixiJS HD</span>
+              <span>✓ 5 Originais Provably Fair</span>
+              <span>✓ Crédito em segundos</span>
+            </div>
+          </div>
+          <div class="hero-mascot-col">
+            <img src="/img/empress-fortune.jpg" alt="Imperatriz da Fortuna Orbia" class="hero-mascot-img" decoding="async">
+          </div>
+          <div class="hero-mosaic">
+            ${heroSlots.map((s) => `
+              <a href="#/slot/${esc(s.slug)}" class="hero-tile">
+                <img src="${esc(s.tile)}" alt="${esc(s.name)}" decoding="async">
+                <span class="hero-tile-cap">${esc(s.name)}</span>
+              </a>`).join('')}
+          </div>
+        </section>`
+      : `
+        <section class="hero-v4">
+          <canvas class="hero-lightfall" id="heroLightfall" aria-hidden="true"></canvas>
+          <div class="hero-lights" aria-hidden="true">${bulbs}</div>
+          <div>
+            <span class="badge badge-gold"><span class="pulse-dot"></span> Especial de Fim de Ano · 17 Jogos</span>
+            <h1>Gire grátis e <span class="shiny-text">dobre sua sorte</span> agora.</h1>
+            <p>Jogue aqui mesmo antes de criar conta e desbloqueie <strong>+10 Créditos Bônus</strong>. Cadastro ultrarrápido em 10 segundos.</p>
+            <div class="hero-jackpot-pill">
+              <div>
+                <small>Jackpot Acumulado da Semana</small>
+                <strong id="heroJackpotVal">${fmtMoney(184920, state.currency)}</strong>
+              </div>
+              <span class="badge badge-emerald">AO VIVO</span>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" class="btn btn-gold btn-lg" id="heroAuthBtn">Criar conta grátis</button>
+              <a href="#/slot/house-of-ra?mode=demo" class="btn btn-ghost btn-lg">Ver slots HD →</a>
+            </div>
+            <div class="hero-trust">
+              <span>✓ 1 Crédito = ${state.currency === 'EUR' ? '€ 1,00' : 'R$ 1,00'}</span>
+              <span>✓ Bônus até 4×</span>
+              <span>✓ Provably Fair</span>
+            </div>
+          </div>
+          <div class="hero-mascot-col">
+            <img src="/img/tiger-emperor.jpg" alt="Tigre Imperador da Fortuna Orbia" class="hero-mascot-img" decoding="async">
+          </div>
+          <div id="welcomeSlotMount"></div>
+        </section>`;
 
     root.innerHTML = `
-      <section class="hero-showcase">
-        <div>
-          <span class="badge badge-gold"><span class="pulse-dot"></span> Coleção Premium · 17 Jogos</span>
-          <h1>Slots de estúdio e <span>originais verificáveis</span>.</h1>
-          <p>Gráficos em alta definição, rodadas grátis com símbolos expansivos e originais Provably Fair auditáveis em tempo real.</p>
-          <div class="flex flex-wrap gap-2">
-            <a href="#/slot/house-of-ra" class="btn btn-gold btn-lg">Jogar House of Ra</a>
-            ${state.token
-              ? '<a href="#/slots" class="btn btn-ghost btn-lg">Explorar catálogo →</a>'
-              : '<button type="button" class="btn btn-ghost btn-lg" id="heroAuthBtn">Criar conta grátis</button>'}
-          </div>
-          <div class="hero-trust">
-            <span>✓ 12 Slots PixiJS HD</span>
-            <span>✓ 5 Originais Provably Fair</span>
-            <span>✓ Bônus de Boas-Vindas</span>
-          </div>
-        </div>
-        <div class="hero-mosaic">
-          ${heroSlots.map((s) => `
-            <a href="#/slot/${esc(s.slug)}" class="hero-tile">
-              <img src="${esc(s.tile)}" alt="${esc(s.name)}" decoding="async">
-              <span class="hero-tile-cap">${esc(s.name)}</span>
-            </a>`).join('')}
-        </div>
-      </section>
+      ${heroHtml}
 
-      ${state.token ? `
+      ${isLogged ? `
       <div class="kpi-grid mt-4">
         <div class="kpi-card"><div class="kpi-label">Saldo ${esc(state.currency)}</div><div class="kpi-val text-gold">${fmtMoney(state.balances[state.currency] || 0)}</div></div>
         <div class="kpi-card"><div class="kpi-label">Apostas hoje</div><div class="kpi-val" id="kpiToday">—</div></div>
         <div class="kpi-card"><div class="kpi-label">Total de vitórias</div><div class="kpi-val text-emerald" id="kpiWins">—</div></div>
         <div class="kpi-card"><div class="kpi-label">Nível VIP</div><div class="kpi-val text-blue">${esc(state.vip?.name || 'Bronze')}</div></div>
       </div>` : ''}
+
+      ${packagesSectionHtml()}
 
       <div class="section-head">
         <h2>Slots Premium <span class="muted" style="font-size:0.9rem;font-weight:600;">(${state.slots.length})</span></h2>
@@ -488,8 +615,34 @@
       </div>
     `;
 
+    // Mount WebGL2 Lightfall inside Hero
+    const lfCanvas = $('#heroLightfall');
+    if (lfCanvas && window.OrbiaFX) {
+      state.lightfallHandle = window.OrbiaFX.mountLightfall(lfCanvas);
+    }
+    window.OrbiaFX?.initSpotlightCards(root);
+
+    const jackpotEl = $('#heroJackpotVal');
+    if (jackpotEl && window.OrbiaFX) {
+      window.OrbiaFX.countUp(jackpotEl, 142000, 184920, 1500, (v) => fmtMoney(v, state.currency));
+    }
+
+    const wsMount = $('#welcomeSlotMount');
+    if (wsMount && window.OrbiaWelcomeSlot) {
+      window.OrbiaWelcomeSlot.mount(wsMount, {
+        onOpenRegister: () => openAuthModal('register'),
+        onDemoHouseOfRa: () => navigate('/slot/house-of-ra?mode=demo'),
+      });
+    }
+
     const heroAuthBtn = $('#heroAuthBtn');
     if (heroAuthBtn) heroAuthBtn.addEventListener('click', () => openAuthModal('register'));
+    const heroDepBtn = $('#heroOpenDeposit');
+    if (heroDepBtn) heroDepBtn.addEventListener('click', () => openDepositModal());
+
+    root.querySelectorAll('[data-buy-pkg]').forEach((btn) => {
+      btn.addEventListener('click', () => openDepositModal(btn.dataset.buyPkg));
+    });
 
     let currentTheme = 'all';
     function paintSlots() {
@@ -605,12 +758,11 @@
               <button type="button" class="mode-btn ${mode === 'real' ? 'active' : ''}" id="btnModeReal">Real</button>
               <button type="button" class="mode-btn ${mode === 'demo' ? 'active' : ''}" id="btnModeDemo">Demo</button>
             </div>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnReloadSlot" title="Recarregar jogo">↻</button>
             <button type="button" class="btn btn-ghost btn-sm" id="btnFullscreen" title="Tela cheia">⛶</button>
           </div>
         </div>
-        <div class="theater-stage" id="theaterStage">
-          <iframe src="${esc(iframeSrc)}" title="${esc(slot.name)}" allow="autoplay; fullscreen" allowfullscreen></iframe>
-        </div>
+        <div class="theater-stage" id="theaterStage"></div>
         <div class="theater-strip">
           ${state.slots.map((s) => `
             <a href="#/slot/${esc(s.slug)}${mode === 'demo' ? '?mode=demo' : ''}" class="theater-mini ${s.slug === slot.slug ? 'active' : ''}">
@@ -619,6 +771,20 @@
             </a>`).join('')}
         </div>
       </div>`;
+
+    // Assign iframe.src post-mount to avoid initial SW upgrade ERR_ABORTED race
+    const stageEl = $('#theaterStage');
+    const iframe = document.createElement('iframe');
+    iframe.title = slot.name;
+    iframe.allow = 'autoplay; fullscreen';
+    iframe.allowFullscreen = true;
+    stageEl.appendChild(iframe);
+    requestAnimationFrame(() => { iframe.src = iframeSrc; });
+
+    $('#btnReloadSlot').addEventListener('click', () => {
+      iframe.src = 'about:blank';
+      setTimeout(() => { iframe.src = iframeSrc; }, 60);
+    });
 
     $('#btnModeReal').addEventListener('click', () => {
       if (!state.token) { openAuthModal('login'); toast('Entre na sua conta para jogar no modo Real.'); return; }
@@ -664,17 +830,45 @@
     window.OrbiaGamesUI.mount(id, $('#gameMount'), gameCtx());
   }
 
-  // ── Payment Panel (clean labels for players) ─────────────────────────────
-  async function mountPaymentPanel(container, { compact = false } = {}) {
+  // ── Payment Panel (clean labels, Credit Packages, CPF mask & auto-poll) ──
+  async function mountPaymentPanel(container, { compact = false, selectedPackageId = null } = {}) {
+    stopPayTimers();
     container.innerHTML = '<div class="muted text-center" style="padding:20px;">Carregando opções...</div>';
     try {
-      const data = await api(`/api/payments/methods?currency=${state.currency}`, { auth: false });
+      const [data, pkgRes] = await Promise.all([
+        api(`/api/payments/methods?currency=${state.currency}`, { auth: false }),
+        api(`/api/payments/packages?currency=${state.currency}`, { auth: false }).catch(() => ({ packages: FALLBACK_PACKAGES })),
+      ]);
       const methods = data.methods || [];
-      let selected = methods[0]?.id || 'pixgo';
+      const pkgs = pkgRes.packages?.length ? pkgRes.packages : getPackagesList();
+      state.packages = pkgs;
 
-      const presets = state.currency === 'EUR' ? [10, 25, 50, 100] : [20, 50, 100, 250];
+      let selected = methods[0]?.id || 'pixgo';
+      let chosenPkgId = selectedPackageId && pkgs.some((p) => p.id === selectedPackageId)
+        ? selectedPackageId
+        : (pkgs.find((p) => p.popular)?.id || pkgs[0]?.id || null);
+      let showCpfInput = !state.user?.hasCpf;
+      const sym = data.symbol || (state.currency === 'EUR' ? '€' : 'R$');
+
       container.innerHTML = `
         <div class="field" style="gap:14px;">
+          <div class="field">
+            <label>Escolha seu pacote com bônus (1 Crédito = ${state.currency === 'EUR' ? '€ 1,00' : 'R$ 1,00'})</label>
+            <div class="dep-pkg-grid" id="depPkgList">
+              ${pkgs.map((p) => `
+                <button type="button" class="dep-pkg-pill ${p.id === chosenPkgId ? 'active' : ''}" data-dpkg="${esc(p.id)}">
+                  <strong>${sym} ${Number(p.paid).toLocaleString('pt-BR')} → ${Number(p.total).toLocaleString('pt-BR')} Créd.</strong>
+                  <span>${esc(p.multiplier)} · +${Number(p.bonus).toLocaleString('pt-BR')} bônus (${esc(p.badge)})</span>
+                </button>`).join('')}
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="depAmount">Ou informe outro valor (${esc(state.currency)})</label>
+            <input id="depAmount" class="input mono" type="number" step="1" min="${data.minDeposit}" max="${data.maxDeposit}" value="${pkgs.find((p) => p.id === chosenPkgId)?.paid || 100}">
+            <small class="muted" style="font-size:0.72rem;">Mín: ${fmtMoney(data.minDeposit)} · Máx: ${fmtMoney(data.maxDeposit)}</small>
+          </div>
+
           <div class="pay-grid" id="payMethodsList">
             ${methods.map((m) => `
               <div class="pay-option ${m.id === selected ? 'active' : ''}" data-provider="${esc(m.id)}">
@@ -687,92 +881,186 @@
               </div>`).join('')}
           </div>
 
-          <div class="field">
-            <label for="depAmount">Valor (${esc(state.currency)})</label>
-            <input id="depAmount" class="input mono" type="number" step="1" min="${data.minDeposit}" max="${data.maxDeposit}" value="${presets[1]}">
-            <div class="quick-bets">
-              ${presets.map((p) => `<button type="button" class="quick-btn" data-dpreset="${p}">${data.symbol} ${p}</button>`).join('')}
+          <div class="field" id="depCpfWrap">
+            ${state.user?.hasCpf
+              ? `<div class="cpf-saved-pill" id="cpfSavedPill">
+                   <span>✓ CPF do titular salvo: <strong class="mono">${esc(state.user.cpfMasked)}</strong></span>
+                   <button type="button" class="text-link-btn" id="btnEditCpf">Alterar</button>
+                 </div>`
+              : ''}
+            <div class="field ${state.user?.hasCpf ? 'hidden' : ''}" id="cpfInputBox">
+              <label for="depCpf">CPF ou CNPJ do titular PIX (mesma titularidade)</label>
+              <input id="depCpf" class="input mono" type="text" inputmode="numeric" maxlength="18" placeholder="000.000.000-00" autocomplete="off">
+              <small class="muted" style="font-size:0.7rem;">Para sua segurança, o pagamento PIX deve partir da mesma titularidade informada.</small>
             </div>
-            <small class="muted" style="font-size:0.72rem;">Mín: ${fmtMoney(data.minDeposit)} · Máx: ${fmtMoney(data.maxDeposit)}</small>
           </div>
 
-          <button type="button" class="btn btn-gold btn-lg w-full" id="btnStartDeposit">Continuar</button>
+          <button type="button" class="btn btn-gold btn-lg w-full" id="btnStartDeposit">Gerar pagamento seguro</button>
           <div id="depResultBox"></div>
         </div>`;
+
+      const amountInput = $('#depAmount', container);
+      const cpfWrap = $('#depCpfWrap', container);
+      const cpfInput = $('#depCpf', container);
+
+      function syncCpfVisibility() {
+        const needsCpf = state.currency === 'BRL' && selected === 'pixgo';
+        cpfWrap.classList.toggle('hidden', !needsCpf);
+      }
+      syncCpfVisibility();
+
+      if (cpfInput) {
+        cpfInput.addEventListener('input', () => {
+          cpfInput.value = formatCpfInput(cpfInput.value);
+        });
+      }
+      $('#btnEditCpf', container)?.addEventListener('click', () => {
+        showCpfInput = true;
+        $('#cpfSavedPill', container)?.classList.add('hidden');
+        $('#cpfInputBox', container)?.classList.remove('hidden');
+        cpfInput?.focus();
+      });
+
+      container.querySelectorAll('[data-dpkg]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          container.querySelectorAll('[data-dpkg]').forEach((x) => x.classList.remove('active'));
+          btn.classList.add('active');
+          chosenPkgId = btn.dataset.dpkg;
+          const p = pkgs.find((x) => x.id === chosenPkgId);
+          if (p) amountInput.value = p.paid;
+        });
+      });
+
+      amountInput.addEventListener('input', () => {
+        const v = Number(amountInput.value);
+        const match = pkgs.find((p) => Number(p.paid) === v);
+        chosenPkgId = match ? match.id : null;
+        container.querySelectorAll('[data-dpkg]').forEach((x) => {
+          x.classList.toggle('active', Boolean(match && x.dataset.dpkg === match.id));
+        });
+      });
 
       container.querySelectorAll('.pay-option').forEach((el) => {
         el.addEventListener('click', () => {
           container.querySelectorAll('.pay-option').forEach((x) => x.classList.remove('active'));
           el.classList.add('active');
           selected = el.dataset.provider;
+          syncCpfVisibility();
         });
-      });
-      container.querySelectorAll('[data-dpreset]').forEach((b) => {
-        b.addEventListener('click', () => { $('#depAmount', container).value = b.dataset.dpreset; });
       });
 
       $('#btnStartDeposit', container).addEventListener('click', async () => {
         const btn = $('#btnStartDeposit', container);
-        const amount = parseFloat($('#depAmount', container).value);
+        const amount = parseFloat(amountInput.value);
+        const body = { currency: state.currency, amount, provider: selected };
+        if (chosenPkgId) body.packageId = chosenPkgId;
+        if (showCpfInput && cpfInput && cpfInput.value.trim()) {
+          body.cpf = cpfInput.value.trim();
+        }
         btn.disabled = true;
-        btn.textContent = 'Processando...';
+        btn.textContent = 'Gerando cobrança...';
+        stopPayTimers();
         try {
-          const res = await api('/api/payments/deposit', {
-            method: 'POST',
-            body: { currency: state.currency, amount, provider: selected },
-          });
+          const res = await api('/api/payments/deposit', { method: 'POST', body });
           const pay = res.payment;
           const pp = res.providerPayload || {};
           const box = $('#depResultBox', container);
 
+          if (body.cpf) {
+            api('/api/profile').then((prof) => { if (prof.user) { state.user = prof.user; } }).catch(() => {});
+          }
+
           if (pay.status === 'completed') {
             window.OrbiaSound.win();
+            window.OrbiaFX?.celebrateWin(box);
             if (res.balances) state.balances = res.balances;
             syncHeader();
-            toast(`Saldo creditado: ${fmtMoney(pay.amount, pay.currency)}`, 'ok');
+            const bonusNote = res.bonusCredited > 0 ? ` (+${fmtMoney(res.bonusCredited, pay.currency)} bônus!)` : '';
+            toast(`Saldo creditado: ${fmtMoney(pay.amount, pay.currency)}${bonusNote}`, 'ok');
             box.innerHTML = `<div class="card-subtle" style="border-color:var(--emerald);background:var(--emerald-bg);"><strong>✓ Crédito confirmado!</strong><div class="muted" style="font-size:0.8rem;">Novo saldo: ${fmtMoney(res.balance, pay.currency)}</div></div>`;
             if (!compact) renderWalletPage($('#viewRoot'));
             return;
           }
 
           let visual = '';
-          if (pp.qrSvg) {
-            visual = `<div class="text-center mt-2 mb-2"><div class="qr-box">${pp.qrSvg}</div></div>`;
+          if (pp.qrImageUrl) {
+            visual = `<div class="text-center mt-2 mb-2"><div class="qr-box"><img src="${esc(pp.qrImageUrl)}" alt="QR Code PIX" width="190" height="190"></div></div>`;
           } else if (pp.qrBase64) {
             visual = `<div class="text-center mt-2 mb-2"><div class="qr-box"><img src="${esc(pp.qrBase64)}" alt="QR Code" width="190" height="190"></div></div>`;
+          } else if (pp.qrSvg) {
+            visual = `<div class="text-center mt-2 mb-2"><div class="qr-box">${pp.qrSvg}</div></div>`;
           }
 
+          const bonusLine = pay.bonusAmount > 0
+            ? `<div class="badge badge-emerald" style="align-self:flex-start;">+${fmtMoney(pay.bonusAmount, pay.currency)} bônus automático</div>`
+            : '';
+
           box.innerHTML = `
-            <div class="card-subtle" style="border-color:rgba(245,184,46,0.4);display:grid;gap:10px;">
+            <div class="card-subtle" style="border-color:rgba(245,184,46,0.4);display:grid;gap:10px;position:relative;overflow:hidden;">
               <div class="flex items-center justify-between">
-                <strong>Cobrança #${esc(pay.id)}</strong>
-                <span class="badge badge-gold">Aguardando</span>
+                <strong>Cobrança #${esc(pay.id)} · ${fmtMoney(pay.amount, pay.currency)}</strong>
+                <span class="pay-timer" id="payCountdown">15:00</span>
               </div>
+              ${bonusLine}
               ${visual}
               ${pay.pixCode ? `
                 <div class="pix-copy" id="pixCodeTxt">${esc(pay.pixCode)}</div>
-                <button type="button" class="btn btn-ghost btn-sm w-full" id="btnCopyPix">📋 Copiar código</button>` : ''}
+                <button type="button" class="btn btn-ghost btn-sm w-full" id="btnCopyPix">📋 Copiar código PIX</button>` : ''}
               ${pay.checkoutUrl ? `<a href="${esc(pay.checkoutUrl)}" target="_blank" rel="noopener" class="btn btn-emerald w-full">Ir para pagamento seguro →</a>` : ''}
               <p class="muted" style="margin:0;font-size:0.78rem;">${esc(pp.instructions || 'Aguardando confirmação.')}</p>
               ${data.allowDemoPayments ? `<button type="button" class="btn btn-emerald w-full" id="btnSimConfirm">✓ Confirmar pagamento (teste)</button>` : ''}
             </div>`;
 
-          const copyBtn = $('#btnCopyPix', box);
-          if (copyBtn) {
-            copyBtn.addEventListener('click', () => {
-              navigator.clipboard?.writeText(pay.pixCode).then(() => toast('Copiado!', 'ok')).catch(() => toast('Selecione e copie o texto.', 'info'));
-            });
-          }
+          // 15-minute expiration countdown
+          const expMs = pp.expiresAt ? new Date(pp.expiresAt).getTime() : Date.now() + 15 * 60 * 1000;
+          const timerEl = $('#payCountdown', box);
+          state.payCountdownTimer = setInterval(() => {
+            const left = Math.max(0, Math.floor((expMs - Date.now()) / 1000));
+            const mm = String(Math.floor(left / 60)).padStart(2, '0');
+            const ss = String(left % 60).padStart(2, '0');
+            if (timerEl) timerEl.textContent = left > 0 ? `${mm}:${ss}` : 'Expirado';
+            if (left <= 0) stopPayTimers();
+          }, 1000);
+
+          // Automatic 4s polling against /api/payments/:id/status
+          state.payPollTimer = setInterval(async () => {
+            try {
+              const st = await api(`/api/payments/${pay.id}/status`);
+              if (st.status === 'completed') {
+                stopPayTimers();
+                if (st.balances) state.balances = st.balances;
+                syncHeader();
+                window.OrbiaSound.win();
+                window.OrbiaFX?.celebrateWin(box);
+                toast('Pagamento confirmado! Créditos liberados na carteira.', 'ok');
+                if (compact) setTimeout(() => { closeModal('depositModal'); renderRoute(); }, 900);
+                else renderWalletPage($('#viewRoot'));
+              } else if (st.status === 'rejected' || st.status === 'refunded') {
+                stopPayTimers();
+                toast('Esta cobrança expirou ou foi cancelada.', 'err');
+              }
+            } catch (_) {}
+          }, 4000);
+
+          $('#btnCopyPix', box)?.addEventListener('click', () => {
+            navigator.clipboard?.writeText(pay.pixCode)
+              .then(() => toast('Código PIX copiado!', 'ok'))
+              .catch(() => toast('Selecione e copie o texto.', 'info'));
+          });
+
           const simBtn = $('#btnSimConfirm', box);
           if (simBtn) {
             simBtn.addEventListener('click', async () => {
               simBtn.disabled = true;
               try {
                 const done = await api(`/api/payments/sandbox/complete/${pay.id}`, { method: 'POST' });
+                stopPayTimers();
                 if (done.balances) state.balances = done.balances;
                 syncHeader();
                 window.OrbiaSound.win();
-                toast(`Depósito confirmado! +${fmtMoney(pay.amount, pay.currency)}`, 'ok');
+                window.OrbiaFX?.celebrateWin(document.body);
+                const bonusMsg = done.bonusCredited > 0 ? ` + ${fmtMoney(done.bonusCredited, pay.currency)} bônus!` : '';
+                toast(`Depósito confirmado! +${fmtMoney(pay.amount, pay.currency)}${bonusMsg}`, 'ok');
                 if (compact) closeModal('depositModal');
                 renderRoute();
               } catch (err) {
@@ -785,7 +1073,7 @@
           toast(err.message, 'err');
         } finally {
           btn.disabled = false;
-          btn.textContent = 'Continuar';
+          btn.textContent = 'Gerar pagamento seguro';
         }
       });
     } catch (err) {
@@ -1059,6 +1347,9 @@
           </div>
         </div>
         <div class="progress"><div style="width:${v.progressPct}%;"></div></div>
+        ${Number(state.user?.bonusWageringRemaining || 0) > 0
+          ? `<div class="muted mt-2" style="font-size:0.78rem;">Rollover de bônus restante: <strong class="mono text-gold">${fmtMoney(state.user.bonusWageringRemaining, state.currency)}</strong></div>`
+          : ''}
       </div>
 
       <div class="two-col">
@@ -1120,6 +1411,7 @@
                 <option value="EUR" ${u.preferredCurrency === 'EUR' ? 'selected' : ''}>EUR (€)</option>
               </select>
             </div>
+            ${u.hasCpf ? `<div class="cpf-saved-pill"><span>✓ CPF vinculado para PIX</span><strong class="mono">${esc(u.cpfMasked)}</strong></div>` : ''}
             <button type="submit" class="btn btn-gold w-full">Salvar alterações</button>
           </form>
         </div>
@@ -1238,11 +1530,23 @@
     $('#muteLabelSide').textContent = m ? 'Som silenciado' : 'Som ativado';
   }
 
+  function syncSnowUI() {
+    const on = Boolean(state.snowHandle?.isEnabled());
+    const topBtn = $('#btnSnowTop');
+    const sideLbl = $('#snowLabelSide');
+    if (topBtn) topBtn.style.opacity = on ? '1' : '0.45';
+    if (sideLbl) sideLbl.textContent = on ? 'Neve ligada' : 'Neve desligada';
+  }
+
   async function init() {
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
     }
 
+    if (window.OrbiaFX) {
+      state.snowHandle = window.OrbiaFX.mountSnow($('#snowCanvas'));
+    }
+    syncSnowUI();
     syncMuteUI();
     syncHeader();
 
@@ -1258,11 +1562,15 @@
     // Global events
     $('#btnOpenLogin').addEventListener('click', () => openAuthModal('login'));
     $('#btnOpenRegister').addEventListener('click', () => openAuthModal('register'));
-    $('#btnTopDeposit').addEventListener('click', openDepositModal);
-    $('#bnavDeposit').addEventListener('click', openDepositModal);
+    $('#btnTopDeposit').addEventListener('click', () => openDepositModal());
+    $('#bnavDeposit').addEventListener('click', () => openDepositModal());
     $('#userChip').addEventListener('click', () => navigate('/perfil'));
     $('#btnMuteTop').addEventListener('click', () => { window.OrbiaSound.toggleMute(); syncMuteUI(); });
     $('#btnMuteSidebar').addEventListener('click', () => { window.OrbiaSound.toggleMute(); syncMuteUI(); });
+    $('#btnSnowTop')?.addEventListener('click', () => { state.snowHandle?.setEnabled(!state.snowHandle.isEnabled()); syncSnowUI(); });
+    $('#btnSnowSidebar')?.addEventListener('click', () => { state.snowHandle?.setEnabled(!state.snowHandle.isEnabled()); syncSnowUI(); });
+    $('#btnOpenForgot')?.addEventListener('click', () => setAuthTab('forgot'));
+    $('#btnBackToLogin')?.addEventListener('click', () => setAuthTab('login'));
 
     const searchInput = $('#globalSearch');
     if (searchInput) {
@@ -1307,24 +1615,74 @@
       const errEl = $('#regErr');
       errEl.classList.add('hidden');
       btn.disabled = true;
+      const welcomeReward = Boolean(window.OrbiaWelcomeSlot?.isUnlocked());
       try {
         const res = await api('/api/auth/register', {
           method: 'POST', auth: false,
           body: {
-            username: $('#regUsername').value.trim(),
             email: $('#regEmail').value.trim(),
             password: $('#regPassword').value,
-            preferredCurrency: $('#regCurrency').value,
+            preferredCurrency: state.currency,
+            welcomeReward,
           },
         });
         saveSession(res.token, res);
         closeModal('authModal');
-        toast('Conta criada! Resgate seu bônus no menu VIP.', 'ok');
+        if (res.welcomeBonusCredited > 0) {
+          window.OrbiaSound.win();
+          window.OrbiaFX?.celebrateWin(document.body);
+          toast(`Conta criada! +${fmtMoney(res.welcomeBonusCredited, state.currency)} de bônus creditados!`, 'ok');
+        } else {
+          toast('Conta criada com sucesso! Bem-vindo!', 'ok');
+        }
         renderRoute();
+        if (state.pendingPackageId) {
+          const pkgId = state.pendingPackageId;
+          state.pendingPackageId = null;
+          setTimeout(() => openDepositModal(pkgId), 300);
+        }
       } catch (err) {
         errEl.textContent = err.message;
         errEl.classList.remove('hidden');
       } finally { btn.disabled = false; }
+    });
+
+    $('#forgotForm')?.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const btn = $('#btnSubmitForgot');
+      const msgEl = $('#forgotMsg');
+      const step = btn.dataset.step || '1';
+      msgEl.classList.add('hidden');
+      btn.disabled = true;
+      try {
+        if (step === '1') {
+          const res = await api('/api/auth/forgot-password', {
+            method: 'POST', auth: false,
+            body: { email: $('#forgotEmail').value.trim() },
+          });
+          msgEl.className = 'text-emerald';
+          msgEl.textContent = res.message || 'Código enviado! Confira seu e-mail.';
+          $('#forgotStep2')?.classList.remove('hidden');
+          btn.dataset.step = '2';
+          btn.textContent = 'Salvar nova senha';
+        } else {
+          const res = await api('/api/auth/reset-password', {
+            method: 'POST', auth: false,
+            body: {
+              email: $('#forgotEmail').value.trim(),
+              code: $('#forgotCode').value.trim(),
+              newPassword: $('#forgotNewPass').value,
+            },
+          });
+          toast(res.message || 'Senha atualizada!', 'ok');
+          setAuthTab('login');
+        }
+      } catch (err) {
+        msgEl.className = 'text-danger';
+        msgEl.textContent = err.message;
+      } finally {
+        btn.disabled = false;
+      }
     });
 
     $('#btnAiSuggest').addEventListener('click', async () => {
@@ -1366,18 +1724,21 @@
       body.scrollTop = body.scrollHeight;
     });
 
-    // Load both catalogs in parallel
+    // Load catalogs & packages in parallel
     try {
-      const [slotsRes, gamesRes] = await Promise.all([
+      const [slotsRes, gamesRes, pkgRes] = await Promise.all([
         api('/api/slots', { auth: false }),
         api('/api/games', { auth: false }),
+        api(`/api/payments/packages?currency=${state.currency}`, { auth: false }).catch(() => ({ packages: FALLBACK_PACKAGES })),
       ]);
       state.slots = slotsRes.slots || [];
       state.originals = gamesRes.games || [];
+      state.packages = pkgRes.packages || FALLBACK_PACKAGES;
       state.plinkoTables = gamesRes.plinkoTables || null;
     } catch (_) {
       state.slots = [];
       state.originals = [];
+      state.packages = FALLBACK_PACKAGES;
     }
 
     if (state.token) {

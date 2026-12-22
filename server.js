@@ -1,11 +1,14 @@
 'use strict';
 
+const crypto = require('crypto');
 const path = require('path');
 const express = require('express');
 const config = require('./src/config');
 const { openDb, getDb, closeDb, withTransaction, getBalance, getAllBalances, recordTransaction, getVipTier } = require('./src/db');
 const { hashPassword, verifyPassword, signJwt, setSessionCookie, clearSessionCookie, authenticate, createRateLimiter } = require('./src/auth');
 const { getSlotMeta } = require('./src/slots/catalog');
+const { sendWelcomeEmail, sendPasswordResetEmail } = require('./src/email/resend');
+const { maskCpf } = require('./src/payments/providers/pixgo');
 
 const gamesRouter = require('./src/routes/games');
 const slotEngineRouter = require('./src/routes/slotEngine');
@@ -61,10 +64,14 @@ function serializeUserResponse(user) {
       id: user.id,
       username: user.username,
       email: user.email,
+      fullName: user.full_name || null,
+      hasCpf: Boolean(user.cpf),
+      cpfMasked: user.cpf ? maskCpf(user.cpf) : null,
       role: user.role,
       preferredCurrency: config.normalizeCurrency(user.preferred_currency, 'BRL'),
       vipXp: Number(user.vip_xp || 0),
       welcomeBonusClaimed: Boolean(user.welcome_bonus_claimed),
+      bonusWageringRemaining: config.centsToUnits(Number(user.bonus_wagering_remaining_cents || 0)),
     },
     balances,
     vip: getVipTier(Number(user.vip_xp || 0)),
@@ -96,53 +103,183 @@ app.get('/api/health', (_req, res) => {
 const USERNAME_RE = /^[a-zA-Z0-9._-]{3,32}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+function generateUsernameFromEmail(db, email) {
+  const local = String(email.split('@')[0] || 'jogador')
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, '')
+    .slice(0, 20);
+  const base = local.length >= 3 ? local : `player${local}`;
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const candidate = attempt === 0 ? base : `${base.slice(0, 24)}${Math.floor(100 + Math.random() * 8999)}`;
+    const exists = db.prepare('SELECT id FROM users WHERE lower(username) = lower(?)').get(candidate);
+    if (!exists) return candidate;
+  }
+  return `orbia${Date.now().toString(36).slice(-6)}`;
+}
+
 app.post('/api/auth/register', authLimiter, async (req, res) => {
   try {
-    const username = String(req.body?.username || '').trim();
+    const rawUsername = String(req.body?.username || '').trim();
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
     const preferredCurrency = config.normalizeCurrency(req.body?.preferredCurrency, 'BRL');
+    const welcomeReward = Boolean(req.body?.welcomeReward);
 
-    if (!USERNAME_RE.test(username)) {
-      return res.status(400).json({
-        error: 'usuario_invalido',
-        message: 'Usuario deve ter entre 3 e 32 caracteres (letras, numeros, ponto, hifen ou _).',
-      });
-    }
     if (!EMAIL_RE.test(email)) {
-      return res.status(400).json({ error: 'email_invalido', message: 'Informe um e-mail valido.' });
+      return res.status(400).json({ error: 'email_invalido', message: 'Informe um e-mail válido.' });
     }
     if (password.length < 6 || password.length > 128) {
       return res.status(400).json({ error: 'senha_fraca', message: 'A senha deve ter pelo menos 6 caracteres.' });
     }
-
-    const db = getDb();
-    const existing = db.prepare('SELECT id FROM users WHERE lower(username) = lower(?) OR lower(email) = lower(?)').get(username, email);
-    if (existing) {
-      return res.status(409).json({ error: 'usuario_existente', message: 'Usuario ou e-mail ja cadastrado.' });
+    if (rawUsername && !USERNAME_RE.test(rawUsername)) {
+      return res.status(400).json({
+        error: 'usuario_invalido',
+        message: 'Usuário deve ter entre 3 e 32 caracteres (letras, números, ponto, hífen ou _).',
+      });
     }
 
+    const db = getDb();
+    const existingEmail = db.prepare('SELECT id FROM users WHERE lower(email) = lower(?)').get(email);
+    if (existingEmail) {
+      return res.status(409).json({ error: 'usuario_existente', message: 'Este e-mail já está cadastrado.' });
+    }
+    if (rawUsername) {
+      const existingUser = db.prepare('SELECT id FROM users WHERE lower(username) = lower(?)').get(rawUsername);
+      if (existingUser) {
+        return res.status(409).json({ error: 'usuario_existente', message: 'Este nome de usuário já está em uso.' });
+      }
+    }
+
+    const username = rawUsername || generateUsernameFromEmail(db, email);
     const pwHash = await hashPassword(password);
+    let welcomeBonusUnits = 0;
+
     const created = withTransaction((txDb) => {
+      const now = config.nowISO();
       const insert = txDb
         .prepare(
           `INSERT INTO users (username, email, password_hash, role, preferred_currency, vip_xp, welcome_bonus_claimed, status, created_at)
-           VALUES (?, ?, ?, 'user', ?, 0, 0, 'active', ?)`
+           VALUES (?, ?, ?, 'user', ?, 0, ?, 'active', ?)`
         )
-        .run(username, email, pwHash, preferredCurrency, config.nowISO());
+        .run(username, email, pwHash, preferredCurrency, welcomeReward ? 1 : 0, now);
       const userId = Number(insert.lastInsertRowid);
+
+      if (welcomeReward) {
+        const bonusCents = preferredCurrency === 'EUR' ? 500 : 1000; // 10 Créditos BRL / €5 EUR
+        welcomeBonusUnits = config.centsToUnits(bonusCents);
+        txDb
+          .prepare(
+            'INSERT INTO bonus_claims (user_id, bonus_code, currency, amount_cents, created_at) VALUES (?, ?, ?, ?, ?)'
+          )
+          .run(userId, 'FIRST_VISIT_10', preferredCurrency, bonusCents, now);
+        recordTransaction(
+          userId,
+          {
+            currency: preferredCurrency,
+            type: 'bonus',
+            amountCents: bonusCents,
+            balanceAfterCents: bonusCents,
+            reference: `first-visit-10-${userId}`,
+            description: 'Bônus de Boas-Vindas (10 Créditos)',
+          },
+          txDb
+        );
+        txDb
+          .prepare('UPDATE users SET bonus_wagering_remaining_cents = bonus_wagering_remaining_cents + ? WHERE id = ?')
+          .run(bonusCents * 5, userId);
+      }
+
       return txDb.prepare('SELECT * FROM users WHERE id = ?').get(userId);
     });
 
     const token = signJwt({ sub: created.id, username: created.username, role: created.role });
     setSessionCookie(res, token);
-    res.status(201).json({ token, ...serializeUserResponse(created) });
+
+    const sym = config.CURRENCY_CONFIG[preferredCurrency].symbol;
+    sendWelcomeEmail({
+      to: created.email,
+      username: created.username,
+      bonusAmountLabel: welcomeBonusUnits > 0 ? `+${sym} ${welcomeBonusUnits.toFixed(2).replace('.', ',')}` : null,
+    }).catch(() => {});
+
+    res.status(201).json({ token, welcomeBonusCredited: welcomeBonusUnits, ...serializeUserResponse(created) });
   } catch (err) {
     if (err.message && /UNIQUE/i.test(err.message)) {
-      return res.status(409).json({ error: 'usuario_existente', message: 'Usuario ou e-mail ja cadastrado.' });
+      return res.status(409).json({ error: 'usuario_existente', message: 'Usuário ou e-mail já cadastrado.' });
     }
     console.error('[auth/register]', err);
     res.status(500).json({ error: 'erro_interno', message: 'Erro ao criar conta.' });
+  }
+});
+
+app.post('/api/auth/forgot-password', authLimiter, (req, res) => {
+  const generic = { ok: true, message: 'Se o e-mail estiver cadastrado, enviaremos um código de 6 dígitos.' };
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    if (!EMAIL_RE.test(email)) return res.json(generic);
+
+    const db = getDb();
+    const user = db.prepare('SELECT id, username, email, status FROM users WHERE lower(email) = lower(?)').get(email);
+    if (!user || user.status !== 'active') return res.json(generic);
+
+    const code = String(crypto.randomInt(100000, 1000000));
+    const codeHash = crypto.createHash('sha256').update(code).digest('hex');
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+
+    db.prepare('UPDATE password_resets SET used = 1 WHERE user_id = ? AND used = 0').run(user.id);
+    db.prepare(
+      'INSERT INTO password_resets (user_id, code_hash, expires_at, used, created_at) VALUES (?, ?, ?, 0, ?)'
+    ).run(user.id, codeHash, expiresAt, config.nowISO());
+
+    sendPasswordResetEmail({ to: user.email, username: user.username, code }).catch(() => {});
+    return res.json(generic);
+  } catch (err) {
+    console.error('[auth/forgot-password]', err);
+    return res.json(generic);
+  }
+});
+
+app.post('/api/auth/reset-password', authLimiter, async (req, res) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const code = String(req.body?.code || '').trim();
+    const newPassword = String(req.body?.newPassword || '');
+
+    if (!EMAIL_RE.test(email) || !/^\d{6}$/.test(code)) {
+      return res.status(400).json({ error: 'codigo_invalido', message: 'Informe o e-mail e o código de 6 dígitos.' });
+    }
+    if (newPassword.length < 6 || newPassword.length > 128) {
+      return res.status(400).json({ error: 'senha_fraca', message: 'A nova senha deve ter pelo menos 6 caracteres.' });
+    }
+
+    const db = getDb();
+    const user = db.prepare('SELECT id FROM users WHERE lower(email) = lower(?)').get(email);
+    if (!user) {
+      return res.status(400).json({ error: 'codigo_invalido', message: 'Código inválido ou expirado.' });
+    }
+    const codeHash = crypto.createHash('sha256').update(code).digest('hex');
+    const row = db
+      .prepare(
+        `SELECT * FROM password_resets
+         WHERE user_id = ? AND code_hash = ? AND used = 0
+         ORDER BY id DESC LIMIT 1`
+      )
+      .get(user.id, codeHash);
+
+    if (!row || new Date(row.expires_at).getTime() < Date.now()) {
+      return res.status(400).json({ error: 'codigo_invalido', message: 'Código inválido ou expirado.' });
+    }
+
+    const pwHash = await hashPassword(newPassword);
+    withTransaction((txDb) => {
+      txDb.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(pwHash, user.id);
+      txDb.prepare('UPDATE password_resets SET used = 1 WHERE user_id = ?').run(user.id);
+    });
+
+    res.json({ ok: true, message: 'Senha atualizada com sucesso! Já pode entrar.' });
+  } catch (err) {
+    console.error('[auth/reset-password]', err);
+    res.status(500).json({ error: 'erro_interno', message: 'Erro ao redefinir senha.' });
   }
 });
 
@@ -280,7 +417,7 @@ app.post('/api/wallet/deposit', authenticate, (req, res) => {
   if (!config.ALLOW_DEMO_PAYMENTS) {
     return res.status(403).json({
       error: 'use_gateway_pagamentos',
-      message: 'Use /api/payments/deposit com PIXGO ou Stripe.',
+      message: 'Use a Carteira para adicionar saldo.',
     });
   }
   const currency = config.normalizeCurrency(req.body?.currency, req.user.preferred_currency);
@@ -384,7 +521,7 @@ app.use(
     setHeaders: (res, filePath) => {
       if (filePath.endsWith('.html') || filePath.endsWith('sw.js') || filePath.endsWith('manifest.json')) {
         res.setHeader('Cache-Control', 'no-cache');
-      } else if (filePath.includes(`${path.sep}icons${path.sep}`)) {
+      } else if (filePath.includes(`${path.sep}icons${path.sep}`) || filePath.includes(`${path.sep}img${path.sep}`)) {
         res.setHeader('Cache-Control', 'public, max-age=604800');
       } else {
         res.setHeader('Cache-Control', 'public, max-age=300');

@@ -2,6 +2,8 @@
 
 const config = require('../config');
 const { getDb, withTransaction, getBalance, getAllBalances, recordTransaction } = require('../db');
+const { sendDepositConfirmedEmail } = require('../email/resend');
+const { getPackageById } = require('./packages');
 const stripe = require('./providers/stripe');
 const pixgo = require('./providers/pixgo');
 const { cryptoUsdt, pixManual, sepaManual, demoInstant } = require('./providers/fallback');
@@ -14,6 +16,12 @@ const PROVIDERS = {
   sepa_manual: sepaManual,
   demo_instant: demoInstant,
 };
+
+function fmtEmailMoney(cents, currency) {
+  const curr = currency === 'EUR' ? 'EUR' : 'BRL';
+  const locale = curr === 'EUR' ? 'pt-PT' : 'pt-BR';
+  return new Intl.NumberFormat(locale, { style: 'currency', currency: curr }).format(cents / 100);
+}
 
 function getMethodsForCurrency(currency) {
   const curr = config.normalizeCurrency(currency, 'BRL');
@@ -53,32 +61,59 @@ function getProviderChain(currency, preferredProviderId) {
   return [preferred, ...available.filter((p) => p.PROVIDER_ID !== preferred.PROVIDER_ID)];
 }
 
-async function initiateDeposit({ user, currency, amountCents, preferredProvider }) {
+async function initiateDeposit({ user, currency, amountCents, preferredProvider, packageId, cpf, fullName }) {
   const curr = config.normalizeCurrency(currency, 'BRL');
   const limits = config.CURRENCY_CONFIG[curr];
-  if (!amountCents || amountCents < limits.minDepositCents) {
+
+  let pkg = null;
+  let effectiveAmountCents = amountCents;
+  if (packageId) {
+    pkg = getPackageById(packageId);
+    if (!pkg) {
+      throw Object.assign(new Error('Pacote de créditos inválido.'), { status: 400 });
+    }
+    effectiveAmountCents = pkg.paidCents;
+  }
+
+  if (!effectiveAmountCents || effectiveAmountCents < limits.minDepositCents) {
     throw Object.assign(new Error('valor_abaixo_minimo'), {
       status: 400,
-      message: `Deposito minimo em ${curr}: ${limits.symbol} ${config.centsToUnits(limits.minDepositCents).toFixed(2)}.`,
+      message: `Depósito mínimo em ${curr}: ${limits.symbol} ${config.centsToUnits(limits.minDepositCents).toFixed(2)}.`,
     });
   }
-  if (amountCents > limits.maxDepositCents) {
+  if (effectiveAmountCents > limits.maxDepositCents) {
     throw Object.assign(new Error('valor_acima_maximo'), {
       status: 400,
-      message: `Deposito maximo em ${curr}: ${limits.symbol} ${config.centsToUnits(limits.maxDepositCents).toFixed(2)}.`,
+      message: `Depósito máximo em ${curr}: ${limits.symbol} ${config.centsToUnits(limits.maxDepositCents).toFixed(2)}.`,
     });
   }
 
   const db = getDb();
+
+  // Persist optional CPF / full_name on user profile when valid
+  let normalizedCpf = user.cpf || null;
+  let normalizedName = user.full_name || null;
+  if (cpf !== undefined && String(cpf).trim() !== '') {
+    const check = pixgo.validateCpfCnpj(cpf);
+    if (!check.ok) {
+      throw Object.assign(new Error('CPF ou CNPJ inválido. Confira os dígitos informados.'), { status: 400 });
+    }
+    normalizedCpf = check.digits;
+    db.prepare('UPDATE users SET cpf = ? WHERE id = ?').run(normalizedCpf, user.id);
+  }
+  if (fullName !== undefined && String(fullName).trim().length >= 2) {
+    normalizedName = String(fullName).trim().slice(0, 120);
+    db.prepare('UPDATE users SET full_name = ? WHERE id = ?').run(normalizedName, user.id);
+  }
+
   const chain = getProviderChain(curr, preferredProvider);
   if (chain.length === 0) {
     throw Object.assign(new Error('sem_provedor_disponivel'), {
       status: 503,
-      message: `Nenhum metodo de pagamento disponivel para ${curr} no momento.`,
+      message: `Nenhum método de pagamento disponível para ${curr} no momento.`,
     });
   }
 
-  // Reserve a payment row first to have a stable numeric paymentId for idempotency keys
   const now = config.nowISO();
   const requestedId = chain[0].PROVIDER_ID;
   const insertRes = db
@@ -86,7 +121,7 @@ async function initiateDeposit({ user, currency, amountCents, preferredProvider 
       `INSERT INTO payments (user_id, type, direction, currency, amount_cents, provider, status, created_at, updated_at)
        VALUES (?, 'deposit', 'deposit', ?, ?, ?, 'pending', ?, ?)`
     )
-    .run(user.id, curr, amountCents, requestedId, now, now);
+    .run(user.id, curr, effectiveAmountCents, requestedId, now, now);
   const paymentId = Number(insertRes.lastInsertRowid);
 
   let chosenProvider = null;
@@ -97,14 +132,29 @@ async function initiateDeposit({ user, currency, amountCents, preferredProvider 
   for (let i = 0; i < chain.length; i++) {
     const provider = chain[i];
     try {
-      const res = await provider.createDeposit({ user, currency: curr, amountCents, paymentId });
+      const res = await provider.createDeposit({
+        user: { ...user, cpf: normalizedCpf, full_name: normalizedName },
+        currency: curr,
+        amountCents: effectiveAmountCents,
+        paymentId,
+        cpf: normalizedCpf,
+        fullName: normalizedName,
+        packageTitle: pkg ? pkg.title : undefined,
+      });
       chosenProvider = provider.PROVIDER_ID;
       fallbackFrom = i > 0 ? requestedId : null;
       providerPayload = res;
       break;
     } catch (err) {
       errors.push({ provider: provider.PROVIDER_ID, error: err.message });
-      if (err.retryable === false) break;
+      if (err.retryable === false) {
+        db.prepare("UPDATE payments SET status = 'rejected', metadata_json = ?, updated_at = ? WHERE id = ?").run(
+          JSON.stringify({ errors }),
+          config.nowISO(),
+          paymentId
+        );
+        throw Object.assign(new Error(err.message), { status: err.status || 400 });
+      }
     }
   }
 
@@ -116,11 +166,27 @@ async function initiateDeposit({ user, currency, amountCents, preferredProvider 
     );
     throw Object.assign(new Error('todos_provedores_falharam'), {
       status: 502,
-      message: 'Nao foi possivel gerar a cobranca no momento. Tente novamente.',
+      message: 'Não foi possível gerar a cobrança no momento. Tente novamente.',
     });
   }
 
-  // Update payment record with winning provider (or fallback!)
+  const meta = {
+    mode: providerPayload.mode,
+    instructions: providerPayload.instructions,
+    expiresAt: providerPayload.expiresAt || null,
+    fallbackErrors: errors.length > 0 ? errors : undefined,
+    walletAddress: providerPayload.walletAddress || undefined,
+    network: providerPayload.network || undefined,
+    estimatedUsdt: providerPayload.estimatedUsdt || undefined,
+    beneficiary: providerPayload.beneficiary || undefined,
+    packageId: pkg ? pkg.id : undefined,
+    packageTitle: pkg ? pkg.title : undefined,
+    bonusCents: pkg ? pkg.bonusCents : 0,
+    totalCents: pkg ? pkg.totalCents : effectiveAmountCents,
+    rolloverMultiplier: pkg ? pkg.rolloverMultiplier : 0,
+    qrImageUrl: providerPayload.qrImageUrl || undefined,
+  };
+
   db.prepare(
     `UPDATE payments
      SET provider = ?, fallback_from = ?, external_reference = ?, checkout_url = ?, pix_code = ?, metadata_json = ?, updated_at = ?
@@ -131,21 +197,11 @@ async function initiateDeposit({ user, currency, amountCents, preferredProvider 
     providerPayload.externalReference,
     providerPayload.checkoutUrl || null,
     providerPayload.pixCode || null,
-    JSON.stringify({
-      mode: providerPayload.mode,
-      instructions: providerPayload.instructions,
-      expiresAt: providerPayload.expiresAt || null,
-      fallbackErrors: errors.length > 0 ? errors : undefined,
-      walletAddress: providerPayload.walletAddress || undefined,
-      network: providerPayload.network || undefined,
-      estimatedUsdt: providerPayload.estimatedUsdt || undefined,
-      beneficiary: providerPayload.beneficiary || undefined,
-    }),
+    JSON.stringify(meta),
     config.nowISO(),
     paymentId
   );
 
-  // If instant sandbox demo provider, settle immediately in one atomic transaction
   if (providerPayload.autoComplete && config.ALLOW_DEMO_PAYMENTS) {
     const settled = confirmPaymentById({
       paymentId,
@@ -158,6 +214,7 @@ async function initiateDeposit({ user, currency, amountCents, preferredProvider 
       fallbackFrom,
       balance: settled.balance,
       balances: settled.balances,
+      bonusCredited: settled.bonusCredited || 0,
     };
   }
 
@@ -182,6 +239,8 @@ function serializePayment(row) {
     type: row.type,
     currency: row.currency || 'EUR',
     amount: config.centsToUnits(row.amount_cents),
+    bonusAmount: meta.bonusCents ? config.centsToUnits(meta.bonusCents) : 0,
+    packageId: meta.packageId || null,
     provider: row.provider,
     fallbackFrom: row.fallback_from || null,
     externalReference: row.external_reference || null,
@@ -195,7 +254,8 @@ function serializePayment(row) {
 }
 
 function confirmPaymentById({ paymentId, eventId = null, rawPayload = null }) {
-  return withTransaction((db) => {
+  let notifyEmail = null;
+  const result = withTransaction((db) => {
     const payment = db.prepare('SELECT * FROM payments WHERE id = ?').get(paymentId);
     if (!payment) {
       throw Object.assign(new Error('pagamento_nao_encontrado'), { status: 404 });
@@ -211,6 +271,7 @@ function confirmPaymentById({ paymentId, eventId = null, rawPayload = null }) {
           payment: serializePayment(payment),
           balance: config.centsToUnits(balances[payment.currency] || 0),
           balances: Object.fromEntries(Object.entries(balances).map(([k, v]) => [k, config.centsToUnits(v)])),
+          bonusCredited: 0,
         };
       }
     }
@@ -222,6 +283,7 @@ function confirmPaymentById({ paymentId, eventId = null, rawPayload = null }) {
         payment: serializePayment(payment),
         balance: config.centsToUnits(balances[payment.currency] || 0),
         balances: Object.fromEntries(Object.entries(balances).map(([k, v]) => [k, config.centsToUnits(v)])),
+        bonusCredited: 0,
       };
     }
 
@@ -238,9 +300,13 @@ function confirmPaymentById({ paymentId, eventId = null, rawPayload = null }) {
 
     db.prepare("UPDATE payments SET status = 'completed', updated_at = ? WHERE id = ?").run(now, payment.id);
 
+    let bonusCents = 0;
     if (payment.type === 'deposit') {
       const curr = config.normalizeCurrency(payment.currency, 'BRL');
-      const newBalanceCents = getBalance(payment.user_id, curr, db) + payment.amount_cents;
+      let meta = {};
+      try { meta = payment.metadata_json ? JSON.parse(payment.metadata_json) : {}; } catch (_) {}
+
+      let newBalanceCents = getBalance(payment.user_id, curr, db) + payment.amount_cents;
       const friendlyLabel = PROVIDERS[payment.provider]?.getMetadata()?.shortName || 'Carteira';
       recordTransaction(
         payment.user_id,
@@ -250,11 +316,48 @@ function confirmPaymentById({ paymentId, eventId = null, rawPayload = null }) {
           amountCents: payment.amount_cents,
           balanceAfterCents: newBalanceCents,
           reference: payment.external_reference || `pay-${payment.id}`,
-          description: `Depósito via ${friendlyLabel}`,
-          metadata: { paymentId: payment.id, provider: payment.provider },
+          description: meta.packageTitle
+            ? `Pacote ${meta.packageTitle} via ${friendlyLabel}`
+            : `Depósito via ${friendlyLabel}`,
+          metadata: { paymentId: payment.id, provider: payment.provider, packageId: meta.packageId || null },
         },
         db
       );
+
+      if (Number(meta.bonusCents) > 0) {
+        bonusCents = Math.round(Number(meta.bonusCents));
+        const rolloverMult = Number(meta.rolloverMultiplier) > 0 ? Number(meta.rolloverMultiplier) : 5;
+        newBalanceCents += bonusCents;
+        recordTransaction(
+          payment.user_id,
+          {
+            currency: curr,
+            type: 'bonus',
+            amountCents: bonusCents,
+            balanceAfterCents: newBalanceCents,
+            reference: `bonus-pay-${payment.id}`,
+            description: meta.packageTitle
+              ? `Bônus Pacote ${meta.packageTitle}`
+              : 'Bônus de Depósito',
+            metadata: { paymentId: payment.id, packageId: meta.packageId || null, rolloverMultiplier: rolloverMult },
+          },
+          db
+        );
+        db.prepare(
+          'UPDATE users SET bonus_wagering_remaining_cents = bonus_wagering_remaining_cents + ? WHERE id = ?'
+        ).run(bonusCents * rolloverMult, payment.user_id);
+      }
+
+      const owner = db.prepare('SELECT username, email FROM users WHERE id = ?').get(payment.user_id);
+      if (owner && owner.email) {
+        notifyEmail = {
+          to: owner.email,
+          username: owner.username,
+          paidLabel: fmtEmailMoney(payment.amount_cents, curr),
+          bonusLabel: bonusCents > 0 ? fmtEmailMoney(bonusCents, curr) : null,
+          newBalanceLabel: fmtEmailMoney(newBalanceCents, curr),
+        };
+      }
     }
 
     const updated = db.prepare('SELECT * FROM payments WHERE id = ?').get(payment.id);
@@ -264,8 +367,15 @@ function confirmPaymentById({ paymentId, eventId = null, rawPayload = null }) {
       payment: serializePayment(updated),
       balance: config.centsToUnits(balances[updated.currency] || 0),
       balances: Object.fromEntries(Object.entries(balances).map(([k, v]) => [k, config.centsToUnits(v)])),
+      bonusCredited: config.centsToUnits(bonusCents),
     };
   });
+
+  if (notifyEmail) {
+    sendDepositConfirmedEmail(notifyEmail).catch(() => {});
+  }
+
+  return result;
 }
 
 function confirmPaymentByReference({ provider, externalReference, eventId, rawPayload }) {
@@ -277,6 +387,92 @@ function confirmPaymentByReference({ provider, externalReference, eventId, rawPa
     throw Object.assign(new Error('referencia_nao_encontrada'), { status: 404 });
   }
   return confirmPaymentById({ paymentId: row.id, eventId, rawPayload });
+}
+
+function markPaymentStatusByReference({ provider, externalReference, targetStatus, eventId, rawPayload }) {
+  const allowed = new Set(['rejected', 'refunded']);
+  if (!allowed.has(targetStatus)) return { ignored: true };
+  return withTransaction((db) => {
+    const row = db
+      .prepare('SELECT * FROM payments WHERE provider = ? AND external_reference = ?')
+      .get(provider, String(externalReference));
+    if (!row) return { ignored: true, reason: 'referencia_nao_encontrada' };
+    if (eventId) {
+      const existingEvent = db
+        .prepare('SELECT id FROM payment_webhook_events WHERE event_id = ?')
+        .get(String(eventId));
+      if (existingEvent) return { alreadyProcessed: true, payment: serializePayment(row) };
+      db.prepare(
+        'INSERT INTO payment_webhook_events (provider, event_id, payload_json, processed_at) VALUES (?, ?, ?, ?)'
+      ).run(provider, String(eventId), rawPayload ? JSON.stringify(rawPayload) : null, config.nowISO());
+    }
+    if (row.status === targetStatus) return { alreadyProcessed: true, payment: serializePayment(row) };
+    let meta = {};
+    try { meta = row.metadata_json ? JSON.parse(row.metadata_json) : {}; } catch (_) {}
+    meta.webhookStatus = targetStatus;
+    db.prepare('UPDATE payments SET status = ?, metadata_json = ?, updated_at = ? WHERE id = ?').run(
+      targetStatus,
+      JSON.stringify(meta),
+      config.nowISO(),
+      row.id
+    );
+    const updated = db.prepare('SELECT * FROM payments WHERE id = ?').get(row.id);
+    return { alreadyProcessed: false, payment: serializePayment(updated) };
+  });
+}
+
+async function checkAndSyncPaymentStatus(paymentId, requestingUser) {
+  const db = getDb();
+  const row = db.prepare('SELECT * FROM payments WHERE id = ?').get(paymentId);
+  if (!row) throw Object.assign(new Error('pagamento_nao_encontrado'), { status: 404 });
+  if (row.user_id !== requestingUser.id && requestingUser.role !== 'admin') {
+    throw Object.assign(new Error('acesso_negado'), { status: 403 });
+  }
+
+  if (row.status === 'pending' && row.provider === 'pixgo' && row.external_reference && pixgo.getStatus() === 'live') {
+    const check = await pixgo.checkPaymentStatus(row.external_reference);
+    if (check.status === 'completed' || check.status === 'paid') {
+      const confirmed = confirmPaymentById({
+        paymentId: row.id,
+        eventId: `pixgo-poll-${row.external_reference}`,
+        rawPayload: check.raw || { polled: true },
+      });
+      return {
+        status: confirmed.payment.status,
+        payment: confirmed.payment,
+        balance: confirmed.balance,
+        balances: confirmed.balances,
+        bonusCredited: confirmed.bonusCredited,
+      };
+    }
+    if (check.status === 'expired' || check.status === 'cancelled') {
+      markPaymentStatusByReference({
+        provider: 'pixgo',
+        externalReference: row.external_reference,
+        targetStatus: 'rejected',
+        eventId: `pixgo-poll-exp-${row.external_reference}`,
+        rawPayload: check.raw || { polled: true, status: check.status },
+      });
+    } else if (check.status === 'refunded') {
+      markPaymentStatusByReference({
+        provider: 'pixgo',
+        externalReference: row.external_reference,
+        targetStatus: 'refunded',
+        eventId: `pixgo-poll-ref-${row.external_reference}`,
+        rawPayload: check.raw || { polled: true, status: check.status },
+      });
+    }
+  }
+
+  const latest = db.prepare('SELECT * FROM payments WHERE id = ?').get(paymentId);
+  const rawBalances = getAllBalances(latest.user_id, db);
+  const balances = Object.fromEntries(Object.entries(rawBalances).map(([k, v]) => [k, config.centsToUnits(v)]));
+  return {
+    status: latest.status,
+    payment: serializePayment(latest),
+    balance: balances[latest.currency] || 0,
+    balances,
+  };
 }
 
 function rejectPaymentById(paymentId, reason = 'recusado_admin') {
@@ -327,20 +523,20 @@ function requestWithdraw({ user, currency, amountCents, method, destination }) {
   if (!amountCents || amountCents < limits.minWithdrawCents) {
     throw Object.assign(new Error('valor_abaixo_minimo'), {
       status: 400,
-      message: `Saque minimo em ${curr}: ${limits.symbol} ${config.centsToUnits(limits.minWithdrawCents).toFixed(2)}.`,
+      message: `Saque mínimo em ${curr}: ${limits.symbol} ${config.centsToUnits(limits.minWithdrawCents).toFixed(2)}.`,
     });
   }
   if (amountCents > limits.maxWithdrawCents) {
     throw Object.assign(new Error('valor_acima_maximo'), {
       status: 400,
-      message: `Saque maximo em ${curr}: ${limits.symbol} ${config.centsToUnits(limits.maxWithdrawCents).toFixed(2)}.`,
+      message: `Saque máximo em ${curr}: ${limits.symbol} ${config.centsToUnits(limits.maxWithdrawCents).toFixed(2)}.`,
     });
   }
   const dest = String(destination || '').trim();
   if (!dest || dest.length < 4 || dest.length > 160) {
     throw Object.assign(new Error('destino_invalido'), {
       status: 400,
-      message: 'Informe uma chave PIX, IBAN ou carteira USDT valida.',
+      message: 'Informe uma chave PIX, IBAN ou carteira USDT válida.',
     });
   }
 
@@ -408,6 +604,8 @@ module.exports = {
   initiateDeposit,
   confirmPaymentById,
   confirmPaymentByReference,
+  markPaymentStatusByReference,
+  checkAndSyncPaymentStatus,
   rejectPaymentById,
   requestWithdraw,
   serializePayment,

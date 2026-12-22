@@ -213,13 +213,27 @@ function initSchema(db) {
     );
 
     CREATE INDEX IF NOT EXISTS idx_slot_rounds_user_game_status ON slot_rounds(user_id, game_slug, status);
+
+    CREATE TABLE IF NOT EXISTS password_resets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      code_hash TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      used INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets(user_id, used, created_at DESC);
   `);
 
-  // Idempotent column migrations for existing v1 databases
+  // Idempotent column migrations for existing v1/v2/v3 databases
   addColumnIfMissing(db, 'users', 'preferred_currency', "TEXT NOT NULL DEFAULT 'BRL'");
   addColumnIfMissing(db, 'users', 'vip_xp', 'INTEGER NOT NULL DEFAULT 0');
   addColumnIfMissing(db, 'users', 'welcome_bonus_claimed', 'INTEGER NOT NULL DEFAULT 0');
   addColumnIfMissing(db, 'users', 'status', "TEXT NOT NULL DEFAULT 'active'");
+  addColumnIfMissing(db, 'users', 'full_name', 'TEXT');
+  addColumnIfMissing(db, 'users', 'cpf', 'TEXT');
+  addColumnIfMissing(db, 'users', 'bonus_wagering_remaining_cents', 'INTEGER NOT NULL DEFAULT 0');
 
   addColumnIfMissing(db, 'transactions', 'currency', "TEXT NOT NULL DEFAULT 'EUR'");
   addColumnIfMissing(db, 'transactions', 'metadata', 'TEXT');
@@ -255,6 +269,7 @@ function initSchema(db) {
   // Record migration markers
   db.prepare("INSERT OR IGNORE INTO schema_migrations(name) VALUES ('orbia-v2-multicurrency')").run();
   db.prepare("INSERT OR IGNORE INTO schema_migrations(name) VALUES ('orbia-v3-slot-rgs')").run();
+  db.prepare("INSERT OR IGNORE INTO schema_migrations(name) VALUES ('orbia-v4-credits-pixgo-resend')").run();
 
   // Seed initial accounts only if the database is completely empty
   const count = db.prepare('SELECT COUNT(*) AS n FROM users').get();
@@ -418,6 +433,13 @@ function addVipXp(userId, stakeCents, currency = 'BRL', db = getDb()) {
   return xpGain;
 }
 
+function decrementBonusWagering(userId, stakeCents, db = getDb()) {
+  if (!Number.isFinite(stakeCents) || stakeCents <= 0) return;
+  db.prepare(
+    'UPDATE users SET bonus_wagering_remaining_cents = MAX(0, bonus_wagering_remaining_cents - ?) WHERE id = ?'
+  ).run(Math.round(stakeCents), userId);
+}
+
 function getVipTier(xp = 0) {
   const tiers = [
     { name: 'Bronze', minXp: 0, cashbackPct: 2, color: '#cd7f32' },
@@ -449,6 +471,7 @@ module.exports = {
   getAllBalances,
   recordTransaction,
   addVipXp,
+  decrementBonusWagering,
   getVipTier,
   hasColumn,
 };
