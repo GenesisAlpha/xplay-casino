@@ -1,72 +1,38 @@
 {
   "id": "/",
-  "name": "Portal · Cassino",
-  "short_name": "Portal",
-  "description": "Portal de apostas otimizado para mobile, tablete e desktop.",
+  "name": "Orbia Casino",
+  "short_name": "Orbia",
+  "description": "Orbia Casino — jogos Originais Provably Fair, PIX instantâneo via PIXGO e pagamentos EUR via Stripe.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
   "prefer_related_applications": false,
   "launch_handler": { "client_mode": "navigate-existing" },
-  "background_color": "#0f172a",
-  "theme_color": "#10b981",
+  "background_color": "#07090f",
+  "theme_color": "#f59e0b",
   "dir": "ltr",
   "lang": "pt-BR",
   "categories": ["games", "entertainment"],
   "icons": [
-    {
-      "src": "/icons/favicon.png",
-      "sizes": "48x48",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/icons/icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/icons/icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/icons/icon-maskable-192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "maskable"
-    },
-    {
-      "src": "/icons/icon-maskable-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
-    }
+    { "src": "/icons/favicon.png", "sizes": "48x48", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
     {
-      "name": "Jogos",
-      "short_name": "Jogos",
-      "url": "/#jogos",
+      "name": "Orbia Crash",
+      "short_name": "Crash",
+      "url": "/#/jogo/crash",
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
     },
     {
-      "name": "Carteira",
+      "name": "Carteira PIX / Stripe",
       "short_name": "Carteira",
-      "url": "/#carteira",
+      "url": "/#/carteira",
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
-    }
-  ],
-  "screenshots": [
-    {
-      "src": "/icons/icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "form_factor": "narrow",
-      "label": "Portal em modo mobile com navegação inferior"
     }
   ]
 }

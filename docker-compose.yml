@@ -1,5 +1,3 @@
-version: "3.8"
-
 services:
   portal:
     build: .
@@ -8,14 +6,16 @@ services:
     env_file:
       - .env
     environment:
-      - DB_PATH=/data/portal.db   # banco persistente dentro do volume /data
+      - DB_PATH=/data/portal.db
       - PORT=3000
     ports:
-      - "3000:3000"
+      - "3003:3000"
     volumes:
-      - portal_data:/data         # persistência: /data/portal.db sobrevive a recriações/atualizações
+      - portal_data:/data
     networks:
       - portal_net
+      - atlas-ai-network
+      - atlas-ai-inference
 
 volumes:
   portal_data:
@@ -24,3 +24,7 @@ volumes:
 networks:
   portal_net:
     driver: bridge
+  atlas-ai-network:
+    external: true
+  atlas-ai-inference:
+    external: true

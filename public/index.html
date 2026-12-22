@@ -3,258 +3,213 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#060910">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Portal">
-  <meta name="theme-color" content="#10b981">
-  <title>Portal · Cassino</title>
+  <meta name="apple-mobile-web-app-title" content="Orbia Casino">
+  <meta name="description" content="Orbia Casino — Jogos originais Provably Fair (Crash, Tiger 3×3, Mines, Dice, Plinko, Roleta), depósitos PIX instantâneos via PIXGO e EUR via Stripe.">
+  <meta property="og:title" content="Orbia Casino · Jogos Provably Fair & PIX Instantâneo">
+  <meta property="og:description" content="Jogue Crash, Orbia Tiger, Mines, Dice, Plinko e Roleta com transparência criptográfica Provably Fair.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://jogos.orbia.live/">
+  <title>Orbia Casino · Jogos Provably Fair &amp; PIX Instantâneo</title>
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/png" sizes="48x48" href="/icons/favicon.png">
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
-  <link rel="preload" as="style" href="/css/portal.css">
-  <link rel="stylesheet" href="/css/portal.css">
-  <!-- Tailwind CSS (utilidades) + tema compatível com o portal.css -->
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            brand: { DEFAULT: '#10b981', dark: '#047857' },
-            slate: { 900: '#0f172a', 800: '#1e293b', 700: '#334155' }
-          },
-          minHeight: { '48': '48px', '44': '44px' },
-          minWidth: { '48': '48px', '44': '44px' }
-        }
-      }
-    }
-  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/orbia.css">
 </head>
-<body class="bg-slate-900 text-slate-100 antialiased text-base leading-relaxed">
+<body>
 
-  <!-- ===== TOAST / aviso flutuante ===== -->
-  <div id="toast" class="fixed inset-x-0 bottom-[calc(88px+env(safe-area-inset-bottom))] hidden z-[60] flex justify-center pointer-events-none px-4 sm:bottom-4 sm:left-1/2 sm:-translate-x-1/2 sm:w-auto sm:max-w-md"></div>
+  <div class="toast-container" id="toasts" aria-live="polite"></div>
 
-  <!-- ===== HEADER / TOPO ===== -->
-  <header class="fixed top-0 left-0 right-0 z-40 bg-slate-900/90 backdrop-blur border-b border-slate-800">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
-      <div class="flex items-center gap-2.5">
-        <div class="w-7 h-7 rounded brand bg-brand flex items-center justify-center text-white font-bold text-xs tracking-tighter shadow-lg shadow-brand/40">S</div>
-        <span class="font-semibold text-slate-100 tracking-tight">Portal<span class="text-brand">·</span>Cassino</span>
+  <div class="app-shell">
+    <!-- Sidebar Desktop -->
+    <aside class="sidebar" aria-label="Navegação principal">
+      <a href="#/" class="brand">
+        <span class="brand-mark">O</span>
+        <span>Orbia Casino<span class="brand-sub">jogos.orbia.live</span></span>
+      </a>
+
+      <div class="nav-section">Explorar</div>
+      <a href="#/" class="nav-link" data-nav="/"><span class="ico">🏠</span><span>Lobby</span></a>
+      <a href="#/carteira" class="nav-link" data-nav="/carteira"><span class="ico">💳</span><span>Carteira</span><span class="nav-badge">PIX</span></a>
+      <a href="#/vip" class="nav-link" data-nav="/vip"><span class="ico">👑</span><span>VIP &amp; Bônus</span></a>
+
+      <div class="nav-section">Originais Orbia</div>
+      <a href="#/jogo/crash" class="nav-link" data-nav="/jogo/crash"><span class="ico">🚀</span><span>Orbia Crash</span><span class="nav-badge hot">LIVE</span></a>
+      <a href="#/jogo/slots" class="nav-link" data-nav="/jogo/slots"><span class="ico">🐯</span><span>Orbia Tiger</span></a>
+      <a href="#/jogo/mines" class="nav-link" data-nav="/jogo/mines"><span class="ico">💎</span><span>Orbia Mines</span></a>
+      <a href="#/jogo/dice" class="nav-link" data-nav="/jogo/dice"><span class="ico">🎲</span><span>Orbia Dice</span></a>
+      <a href="#/jogo/plinko" class="nav-link" data-nav="/jogo/plinko"><span class="ico">🔮</span><span>Orbia Plinko</span></a>
+      <a href="#/jogo/roulette" class="nav-link" data-nav="/jogo/roulette"><span class="ico">🎡</span><span>Roleta Europeia</span></a>
+
+      <div class="nav-section">Conta</div>
+      <a href="#/historico" class="nav-link" data-nav="/historico"><span class="ico">📜</span><span>Histórico</span></a>
+      <a href="#/fairness" class="nav-link" data-nav="/fairness"><span class="ico">🛡️</span><span>Provably Fair</span></a>
+      <a href="#/perfil" class="nav-link" data-nav="/perfil"><span class="ico">👤</span><span>Perfil</span></a>
+      <a href="#/admin" class="nav-link hidden" id="navAdmin" data-nav="/admin"><span class="ico">⚙️</span><span>Admin</span></a>
+
+      <div class="sidebar-footer">
+        <button class="nav-link" id="btnAiSuggest" type="button"><span class="ico">✨</span><span>Sugestão IA</span></button>
+        <button class="nav-link" id="btnMuteSidebar" type="button"><span class="ico" id="muteIconSide">🔊</span><span id="muteLabelSide">Som ativado</span></button>
       </div>
-      <div class="hidden lg:flex items-center gap-4 text-sm">
-        <a href="#/" class="nav-item text-slate-400 hover:text-brand transition">Jogos</a>
-        <a href="#/carteira" class="nav-item text-slate-400 hover:text-brand transition">Carteira</a>
-        <a href="#/apostas" class="nav-item text-slate-400 hover:text-brand transition">Apostas</a>
-        <a href="#/perfil" class="nav-item text-slate-400 hover:text-brand transition">Perfil</a>
-      </div>
-      <div class="flex items-center gap-3">
-        <span id="saldoHeader" class="hidden sm:block text-sm font-semibold text-brand">Saldo: €0,00</span>
-        <button id="btnEntrarHeader" class="btn-brand px-3 py-1.5 text-sm rounded-lg">Entrar</button>
-      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="main-col">
+      <!-- Topbar -->
+      <header class="topbar">
+        <div class="topbar-mobile-brand">
+          <a href="#/" class="flex items-center gap-2">
+            <span class="brand-mark" style="width:30px;height:30px;font-size:0.9rem;">O</span>
+            <span>Orbia</span>
+          </a>
+        </div>
+
+        <div class="hide-xs muted" style="font-size:0.82rem;font-weight:600;display:flex;align-items:center;gap:8px;">
+          <span class="pulse-dot"></span>
+          <span>PIXGO &amp; Stripe prontos · Provably Fair ativo</span>
+        </div>
+
+        <div class="topbar-right">
+          <div class="currency-switch" role="group" aria-label="Selecionar moeda">
+            <button type="button" class="currency-btn active" data-curr="BRL">BRL</button>
+            <button type="button" class="currency-btn" data-curr="EUR">EUR</button>
+          </div>
+
+          <div class="wallet-pill hidden" id="walletPill">
+            <div class="wallet-pill-bal">
+              <span class="wallet-pill-lbl" id="topBalCurr">Saldo BRL</span>
+              <span class="wallet-pill-val" id="topBalVal">R$ 0,00</span>
+            </div>
+            <button type="button" class="btn btn-gold btn-sm" id="btnTopDeposit">+ Depositar</button>
+          </div>
+
+          <div class="flex items-center gap-2" id="authButtons">
+            <button type="button" class="btn btn-ghost btn-sm" id="btnOpenLogin">Entrar</button>
+            <button type="button" class="btn btn-gold btn-sm" id="btnOpenRegister">Criar Conta</button>
+          </div>
+
+          <button type="button" class="user-chip hidden" id="userChip" aria-label="Perfil do usuário">
+            <span class="user-avatar" id="userAvatar">U</span>
+            <span class="user-name" id="userNameTop">Jogador</span>
+          </button>
+
+          <button type="button" class="icon-btn hide-xs" id="btnMuteTop" title="Alternar som" aria-label="Alternar som">🔊</button>
+        </div>
+      </header>
+
+      <!-- SPA View Root -->
+      <main class="content" id="viewRoot"></main>
+
+      <footer class="site-footer">
+        <div><strong>Orbia Casino</strong> · +18 · Jogue com responsabilidade. Todos os jogos usam verificação criptográfica Provably Fair (HMAC-SHA256).</div>
+        <div class="flex gap-3">
+          <a href="#/fairness" class="muted">Provably Fair</a>
+          <a href="#/carteira" class="muted">Pagamentos</a>
+          <a href="#/vip" class="muted">Bônus &amp; VIP</a>
+        </div>
+      </footer>
     </div>
-    <button id="btnMenuMobile" class="lg:hidden p-2.5 text-slate-400 hover:text-white" aria-label="Abrir menu">
-      <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16m-7 6h7"></path></svg>
-    </button>
-  </header>
-
-  <!-- Menu mobile (deslizante) -->
-  <div id="menuMobile" class="fixed inset-y-0 left-0 w-64 bg-slate-900 border-r border-slate-800 z-50 transform -translate-x-full transition-transform duration-300 lg:hidden">
-    <div class="p-4 border-b border-slate-800">
-      <div class="flex items-center gap-2.5 mb-3">
-        <div class="w-6 h-6 rounded brand bg-brand flex items-center justify-center text-[10px] font-bold">S</div>
-        <span class="font-semibold text-slate-100">Portal</span>
-      </div>
-      <div id="saldoMenu" class="text-xs text-slate-400 mb-4">Saldo: €0,00</div>
-    </div>
-    <nav class="p-2 space-y-1">
-      <a href="#/" class="nav-item block px-4 py-2.5 rounded-xl text-sm text-slate-300 hover:bg-slate-800 hover:text-brand">Jogos</a>
-      <a href="#/carteira" class="nav-item block px-4 py-2.5 rounded-xl text-sm text-slate-300 hover:bg-slate-800 hover:text-brand">Carteira</a>
-      <a href="#/apostas" class="nav-item block px-4 py-2.5 rounded-xl text-sm text-slate-300 hover:bg-slate-800 hover:text-brand">Apostas</a>
-      <a href="#/perfil" class="nav-item block px-4 py-2.5 rounded-xl text-sm text-slate-300 hover:bg-slate-800 hover:text-brand">Perfil</a>
-      <div class="border-t border-slate-800 my-3"></div>
-      <button id="btnSairMenu" class="block w-full text-left px-4 py-2.5 rounded-xl text-sm text-slate-300 hover:bg-slate-800 hover:text-red-400">Sair</button>
-    </nav>
   </div>
-  <div id="overlayMenu" class="fixed inset-0 bg-black/40 z-45 hidden lg:hidden" aria-hidden="true"></div>
 
-  <!-- ===== CONTEÚDO (páginas) ===== -->
-  <main id="app" class="pt-16 pb-[calc(90px+env(safe-area-inset-bottom))] lg:pb-0 min-h-screen">
-
-    <!-- Login -->
-    <section id="page-login" class="page max-w-md mx-auto px-4 py-8 sm:py-12 hidden">
-      <div class="bg-slate-800/50 backdrop-blur-sm border border-slate-700 rounded-2xl p-6 sm:p-8 shadow-2xl shadow-black/40">
-        <div class="flex items-center gap-2 mb-6">
-          <div class="w-8 h-8 rounded brand bg-brand flex items-center justify-center text-[10px] font-bold shadow-lg shadow-brand/50">S</div>
-          <span class="font-bold text-xl tracking-tight">Portal<span class="text-brand">·</span>Cassino</span>
-        </div>
-        <h2 class="text-slate-100 text-lg font-semibold mb-2">Entrar no portal</h2>
-        <p class="text-slate-400 text-sm mb-6">Bem-vindo de volta. Faça login para continuar.</p>
-        <form id="formLogin" class="space-y-3">
-          <div class="input-group">
-            <label class="block text-xs font-medium text-slate-400 mb-1.5">Usuário (userId)</label>
-            <input id="loginUser" type="text" placeholder="ex: joao.silva" value="demo" required
-                   class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 text-slate-100 focus:ring-2 focus:ring-brand focus:border-transparent transition outline-none">
-          </div>
-          <div class="input-group">
-            <label class="block text-xs font-medium text-slate-400 mb-1.5">Senha</label>
-            <input id="loginPass" type="password" placeholder="••••••" value="demo123" required
-                   class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 text-slate-100 focus:ring-2 focus:ring-brand focus:border-transparent transition outline-none">
-          </div>
-          <button type="submit" id="btnLogin" class="w-full btn-brand py-2.5 rounded-lg text-sm font-semibold">Entrar</button>
-          <p id="erroLogin" class="text-[11px] text-red-400 text-center hidden mt-2"></p>
-          <p class="text-xs text-slate-500 text-center mt-5">Qualquer usuário cria uma sessão de demonstração com saldo simulado.</p>
-        </form>
-      </div>
-    </section>
-
-    <!-- Home / Jogos -->
-    <section id="page-home" class="page px-4 sm:px-6 py-4 sm:py-6 hidden">
-      <div class="max-w-6xl mx-auto">
-        <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-5">
-          <div>
-            <h2 class="text-xl font-bold text-slate-100">Jogos</h2>
-            <p class="text-sm text-slate-400">Escolha um jogo e faça sua aposta.</p>
-          </div>
-          <div class="flex gap-2">
-            <button id="btnDepositoRapido" class="btn-brand px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-2">
-              <span>+</span> Depositar
-            </button>
-            <button id="btnJogarRapido" class="btn-outline px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-2">Jogar</button>
-          </div>
-        </div>
-
-        <!-- Saldo rápido -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-6">
-          <div class="bg-slate-800/60 border border-slate-700 rounded-xl p-4">
-            <p class="text-xs text-slate-400">Saldo disponível</p>
-            <p id="saldoHome" class="text-brand text-lg font-mono font-bold">€0,00</p>
-          </div>
-          <div class="bg-slate-800/60 border border-slate-700 rounded-xl p-4">
-            <p class="text-xs text-slate-400">Apostas hoje</p>
-            <p id="apostasHoje" class="text-slate-100 text-lg font-bold">0</p>
-          </div>
-          <div class="bg-slate-800/60 border border-slate-700 rounded-xl p-4">
-            <p class="text-xs text-slate-400">Vitórias</p>
-            <p vitorias id="vitorias" class="text-emerald-400 text-lg font-bold">0</p>
-          </div>
-        </div>
-
-        <!-- Grid de jogos: 1 col mobile, 2 tablet, 4 desktop -->
-        <div id="gradeJogos" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        </div>
-      </div>
-    </section>
-
-    <!-- Carteira -->
-    <section id="page-carteira" class="page px-4 sm:px-6 py-4 sm:py-6 hidden">
-      <div class="max-w-md mx-auto lg:max-w-lg">
-        <h2 class="text-xl font-bold text-slate-100 mb-6">Carteira</h2>
-        <div class="bg-slate-800/50 border border-slate-700 rounded-2xl p-5 sm:p-7 mb-6 shadow-xl">
-          <p class="text-xs text-slate-400 mb-1">Saldo atual</p>
-          <p id="saldoCarteira" class="text-2xl font-mono font-bold text-brand">€0,00</p>
-        </div>
-
-        <div class="space-y-3">
-          <div class="input-card">
-            <label class="block text-xs font-medium text-slate-400 mb-1.5">Valor do depósito (€)</label>
-            <input id="valorDeposito" type="text" inputmode="numeric" pattern="[0-9]*(,[0-9]{1,2})?" placeholder="0,00"
-                   class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-3 text-slate-100 text-lg focus:ring-2 focus:ring-brand focus:border-transparent transition outline-none">
-            <p class="text-[11px] text-slate-500 mt-1">Teclado numérico no telefone.</p>
-          </div>
-          <button id="btnDepositar" class="w-full btn-brand py-3 rounded-xl text-sm font-semibold">Depositar</button>
-
-          <div class="border-t border-slate-800 pt-4 mt-4">
-            <h3 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Histórico</h3>
-            <div id="listaTransacoes" class="space-y-2">
-              <!-- preenchido por JS -->
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Apostas -->
-    <section id="page-apostas" class="page px-4 sm:px-6 py-4 sm:py-6 hidden">
-      <div class="max-w-md mx-auto lg:max-w-xl">
-        <h2 class="text-xl font-bold text-slate-100 mb-5">Minhas apostas</h2>
-        <div id="listaApostas" class="space-y-2">
-          <!-- preenchido por JS -->
-        </div>
-        <p id="vazioApostas" class="text-center py-6 text-slate-500 text-sm hidden">Sem apostas ainda.</p>
-      </div>
-    </section>
-
-    <!-- Perfil -->
-    <section id="page-perfil" class="page px-4 sm:px-6 py-4 sm:py-6 hidden">
-      <div class="max-w-md mx-auto lg:max-w-lg space-y-5">
-        <div class="bg-slate-800/50 border border-slate-700 rounded-2xl p-5 sm:p-7">
-          <div class="flex items-center gap-3 mb-4">
-            <div class="w-10 h-10 rounded-full brand bg-brand flex items-center justify-center text-white font-bold text-lg">U</div>
-            <div>
-              <p id="nomePerfil" class="font-bold text-slate-100">Usuário</p>
-              <p id="emailPerfil" class="text-xs text-slate-400">e@mail.com</p>
-            </div>
-          </div>
-          <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Saldo</p>
-          <p id="saldoPerfil" class="text-2xl font-mono font-bold text-brand">€0,00</p>
-        </div>
-        <div class="bg-slate-800/50 border border-slate-700 rounded-2xl p-5 sm:p-7">
-          <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-4">Atualizar dados</p>
-          <form id="formPerfil" class="space-y-3">
-            <div class="input-group">
-              <label class="block text-xs font-medium text-slate-400 mb-1.5">E-mail</label>
-              <input id="perfilEmail" type="email" required class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 text-slate-100 focus:ring-2 focus:ring-brand focus:border-transparent transition outline-none">
-            </div>
-            <div class="input-group">
-              <label class="block text-xs font-medium text-slate-400 mb-1.5">Usuário</label>
-              <input id="perfilUser" type="text" required class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2.5 text-slate-100 focus:ring-2 focus:ring-brand focus:border-transparent transition outline-none">
-            </div>
-            <button type="submit" class="w-full btn-brand py-2.5 rounded-lg text-sm font-semibold">Salvar alterações</button>
-          </form>
-        </div>
-      </div>
-    </section>
-
-  </main>
-
-  <!-- ===== BOTTOM NAV (mobile + tablete; escondida no desktop) ===== -->
-  <nav id="bottomNav" class="fixed bottom-0 left-0 right-0 z-[50] bg-slate-900/90 backdrop-blur border-t border-slate-800 lg:hidden">
-    <div class="max-w-6xl mx-auto px-2 h-[70px] sm:h-[76px] flex items-center justify-between">
-      <a href="#/" class="bottom-item flex flex-col items-center gap-1 text-[10px] leading-tight font-medium text-slate-400 hover:text-brand transition relative" data-route="/" aria-label="Início">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg>
-        <span>Início</span>
-      </a>
-      <a href="#/jogos" class="bottom-item flex flex-col items-center gap-1 text-[10px] leading-tight font-medium text-slate-400 hover:text-brand transition relative" data-route="/jogos" aria-label="Jogos">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path></svg>
-        <span>Jogos</span>
-      </a>
-      <a href="#/carteira" class="bottom-item flex flex-col items-center gap-1 text-[10px] leading-tight font-medium text-slate-400 hover:text-brand transition relative" data-route="/carteira" aria-label="Carteira">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.59 1.012m0 12.094a6 6 0 010-11.997m0 11.997c1.395 0 2.65-.677 3.34-1.656-.69-.98-1.02-2.16-.95-3.355m-3.34 1.656c1.395 0 2.65-.677 3.34-1.656-.69-.98-1.02-2.16-.95-3.355m-3.34 1.656c1.395 0 2.65-.677 3.34-1.656-.69-.98-1.02-2.16-.95-3.355m-3.34 1.656c1.395 0 2.65-.677 3.34-1.656-.69-.98-1.02-2.16-.95-3.355M6 18c1.395 0 2.65-.677 3.34-1.656-.69-.98-1.02-2.16-.95-3.355M18 18c1.395 0 2.65-.677 3.34-1.656-.69-.98-1.02-2.16-.95-3.355"></path></svg>
-        <span>Carteira</span>
-      </a>
-      <a href="#/apostas" class="bottom-item flex flex-col items-center gap-1 text-[10px] leading-tight font-medium text-slate-400 hover:text-brand transition relative" data-route="/apostas" aria-label="Apostas">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
-        <span>Apostas</span>
-      </a>
-      <a href="#/perfil" class="bottom-item flex flex-col items-center gap-1 text-[10px] leading-tight font-medium text-slate-400 hover:text-brand transition relative" data-route="/perfil" aria-label="Perfil">
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
-        <span>Perfil</span>
-      </a>
-    </div>
+  <!-- Mobile Bottom Nav -->
+  <nav class="bottom-nav" aria-label="Navegação inferior">
+    <button type="button" class="bnav-item" data-bnav="/"><span class="ico">🏠</span><span>Início</span></button>
+    <button type="button" class="bnav-item" data-bnav="/jogo/crash"><span class="ico">🚀</span><span>Jogos</span></button>
+    <button type="button" class="bnav-item" id="bnavDeposit" aria-label="Depositar"><span class="bnav-deposit">+</span></button>
+    <button type="button" class="bnav-item" data-bnav="/carteira"><span class="ico">💳</span><span>Carteira</span></button>
+    <button type="button" class="bnav-item" data-bnav="/perfil"><span class="ico">👤</span><span>Perfil</span></button>
   </nav>
 
-  <!-- ===== CTA FIXA (apenas mobile) ===== -->
-  <div id="ctaMobile" class="fixed bottom-0 left-0 right-0 z-[55] lg:hidden pointer-events-none">
-    <div class="max-w-md mx-auto px-4 pt-3 pb-[env(safe-area-inset-bottom)] pointer-events-auto">
-      <button id="btnCtaDepositar" class="w-full btn-brand py-3 rounded-2xl text-sm font-semibold shadow-xl shadow-brand/50 flex items-center justify-center gap-2">
-        <span class="text-brand-dark">+</span> Depositar agora
-      </button>
-      <p class="text-[10px] text-slate-500 text-center mt-2">Aposta responsável. Jogue com moderação.</p>
+  <!-- Floating AI Support -->
+  <button type="button" class="chat-fab" id="chatFab" title="Suporte IA Orbia" aria-label="Abrir suporte IA">💬</button>
+  <div class="chat-drawer hidden" id="chatDrawer" role="dialog" aria-label="Suporte IA Orbia">
+    <div class="chat-head">
+      <div>
+        <strong style="font-size:0.9rem;">Suporte IA Orbia</strong>
+        <div class="muted" style="font-size:0.7rem;">Atendimento instantâneo 24/7</div>
+      </div>
+      <button type="button" class="icon-btn" style="width:32px;height:32px;" id="chatClose" aria-label="Fechar chat">✕</button>
+    </div>
+    <div class="chat-body" id="chatBody">
+      <div class="chat-msg bot">Olá! Sou o assistente do Orbia Casino. Posso tirar dúvidas sobre depósitos PIX (PIXGO), EUR (Stripe), bônus ou Provably Fair.</div>
+    </div>
+    <form class="chat-form" id="chatForm">
+      <input class="input" style="min-height:40px;" id="chatInput" placeholder="Pergunte algo..." autocomplete="off">
+      <button class="btn btn-gold btn-sm" type="submit" style="min-height:40px;">Enviar</button>
+    </form>
+  </div>
+
+  <!-- Auth Modal -->
+  <div class="modal-backdrop hidden" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+    <div class="modal">
+      <button type="button" class="modal-close" data-close-modal="authModal" aria-label="Fechar">✕</button>
+      <div class="text-center mb-3">
+        <div class="brand-mark" style="margin:0 auto 10px;width:44px;height:44px;font-size:1.3rem;">O</div>
+        <h2 id="authModalTitle" style="margin:0;font-size:1.3rem;font-weight:800;">Bem-vindo ao Orbia Casino</h2>
+        <p class="muted mt-1" style="margin:4px 0 0;font-size:0.84rem;">Cadastro em 15 segundos · Resgate bônus de boas-vindas</p>
+      </div>
+      <div class="modal-tabs">
+        <button type="button" class="modal-tab active" data-auth-tab="login">Entrar</button>
+        <button type="button" class="modal-tab" data-auth-tab="register">Criar Conta</button>
+      </div>
+
+      <form id="loginForm" class="field" style="gap:12px;">
+        <div class="field">
+          <label for="loginId">Usuário ou E-mail</label>
+          <input id="loginId" class="input" type="text" placeholder="seu.usuario" autocomplete="username" required>
+        </div>
+        <div class="field">
+          <label for="loginPass">Senha</label>
+          <input id="loginPass" class="input" type="password" placeholder="••••••" autocomplete="current-password" required>
+        </div>
+        <p id="loginErr" class="text-danger hidden" style="margin:0;font-size:0.82rem;"></p>
+        <button type="submit" class="btn btn-gold btn-lg w-full" id="btnSubmitLogin">Entrar na conta</button>
+      </form>
+
+      <form id="registerForm" class="field hidden" style="gap:12px;">
+        <div class="field">
+          <label for="regUsername">Usuário</label>
+          <input id="regUsername" class="input" type="text" placeholder="ex: lucas.silva" autocomplete="username" required>
+        </div>
+        <div class="field">
+          <label for="regEmail">E-mail</label>
+          <input id="regEmail" class="input" type="email" placeholder="voce@email.com" autocomplete="email" required>
+        </div>
+        <div class="field">
+          <label for="regPassword">Senha</label>
+          <input id="regPassword" class="input" type="password" placeholder="Mínimo 6 caracteres" autocomplete="new-password" required>
+        </div>
+        <div class="field">
+          <label for="regCurrency">Moeda principal</label>
+          <select id="regCurrency" class="select">
+            <option value="BRL">BRL — Real Brasileiro (PIXGO)</option>
+            <option value="EUR">EUR — Euro (Stripe)</option>
+          </select>
+        </div>
+        <p id="regErr" class="text-danger hidden" style="margin:0;font-size:0.82rem;"></p>
+        <button type="submit" class="btn btn-gold btn-lg w-full" id="btnSubmitRegister">Criar conta grátis</button>
+      </form>
     </div>
   </div>
 
+  <!-- Quick Deposit Modal -->
+  <div class="modal-backdrop hidden" id="depositModal" role="dialog" aria-modal="true" aria-label="Depositar">
+    <div class="modal">
+      <button type="button" class="modal-close" data-close-modal="depositModal" aria-label="Fechar">✕</button>
+      <h2 style="margin:0 0 4px;font-size:1.25rem;font-weight:800;">Depósito rápido</h2>
+      <p class="muted" style="margin:0 0 16px;font-size:0.82rem;">PIXGO (BRL) · Stripe (EUR) · Fallback automático USDT / SEPA</p>
+      <div id="depositModalBody"></div>
+    </div>
+  </div>
+
+  <script src="/js/sound.js"></script>
+  <script src="/js/games-ui.js"></script>
   <script src="/js/app.js"></script>
 </body>
 </html>
