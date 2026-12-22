@@ -18,18 +18,6 @@ const GAME_CATALOG = [
     provablyFair: true,
   },
   {
-    id: 'slots',
-    name: 'Orbia Tiger',
-    category: 'slots',
-    badge: 'POPULAR',
-    rtp: '96.2%',
-    maxMultiplier: '2500×',
-    tagline: 'Slot 3×3 dourado com Wilds, 5 linhas e bônus 10× de tela cheia.',
-    accent: '#ef4444',
-    featured: true,
-    provablyFair: true,
-  },
-  {
     id: 'mines',
     name: 'Orbia Mines',
     category: 'originais',

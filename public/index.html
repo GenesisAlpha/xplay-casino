@@ -8,12 +8,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Orbia Casino">
-  <meta name="description" content="Orbia Casino — Jogos originais Provably Fair (Crash, Tiger 3×3, Mines, Dice, Plinko, Roleta), depósitos PIX instantâneos via PIXGO e EUR via Stripe.">
-  <meta property="og:title" content="Orbia Casino · Jogos Provably Fair & PIX Instantâneo">
-  <meta property="og:description" content="Jogue Crash, Orbia Tiger, Mines, Dice, Plinko e Roleta com transparência criptográfica Provably Fair.">
+  <meta name="description" content="Orbia Casino — 12 slots de estúdio em alta definição e 5 jogos originais verificáveis com Provably Fair.">
+  <meta property="og:title" content="Orbia Casino · Slots de Estúdio &amp; Jogos Originais">
+  <meta property="og:description" content="House of Ra, Golden Papyrus, Samurai, Tropic Escape, Crash, Mines, Dice, Plinko e Roleta Europeia.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://jogos.orbia.live/">
-  <title>Orbia Casino · Jogos Provably Fair &amp; PIX Instantâneo</title>
+  <title>Orbia Casino · Slots de Estúdio &amp; Originais</title>
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/png" sizes="48x48" href="/icons/favicon.png">
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
@@ -31,23 +31,17 @@
     <aside class="sidebar" aria-label="Navegação principal">
       <a href="#/" class="brand">
         <span class="brand-mark">O</span>
-        <span>Orbia Casino<span class="brand-sub">jogos.orbia.live</span></span>
+        <span>Orbia Casino<span class="brand-sub">Studio &amp; Originals</span></span>
       </a>
 
-      <div class="nav-section">Explorar</div>
+      <div class="nav-section">Cassino</div>
       <a href="#/" class="nav-link" data-nav="/"><span class="ico">🏠</span><span>Lobby</span></a>
-      <a href="#/carteira" class="nav-link" data-nav="/carteira"><span class="ico">💳</span><span>Carteira</span><span class="nav-badge">PIX</span></a>
+      <a href="#/slots" class="nav-link" data-nav="/slots"><span class="ico">🎰</span><span>Slots Premium</span><span class="nav-badge">12</span></a>
+      <a href="#/originais" class="nav-link" data-nav="/originais"><span class="ico">⚡</span><span>Originais Orbia</span><span class="nav-badge hot">5</span></a>
       <a href="#/vip" class="nav-link" data-nav="/vip"><span class="ico">👑</span><span>VIP &amp; Bônus</span></a>
 
-      <div class="nav-section">Originais Orbia</div>
-      <a href="#/jogo/crash" class="nav-link" data-nav="/jogo/crash"><span class="ico">🚀</span><span>Orbia Crash</span><span class="nav-badge hot">LIVE</span></a>
-      <a href="#/jogo/slots" class="nav-link" data-nav="/jogo/slots"><span class="ico">🐯</span><span>Orbia Tiger</span></a>
-      <a href="#/jogo/mines" class="nav-link" data-nav="/jogo/mines"><span class="ico">💎</span><span>Orbia Mines</span></a>
-      <a href="#/jogo/dice" class="nav-link" data-nav="/jogo/dice"><span class="ico">🎲</span><span>Orbia Dice</span></a>
-      <a href="#/jogo/plinko" class="nav-link" data-nav="/jogo/plinko"><span class="ico">🔮</span><span>Orbia Plinko</span></a>
-      <a href="#/jogo/roulette" class="nav-link" data-nav="/jogo/roulette"><span class="ico">🎡</span><span>Roleta Europeia</span></a>
-
       <div class="nav-section">Conta</div>
+      <a href="#/carteira" class="nav-link" data-nav="/carteira"><span class="ico">💳</span><span>Carteira</span></a>
       <a href="#/historico" class="nav-link" data-nav="/historico"><span class="ico">📜</span><span>Histórico</span></a>
       <a href="#/fairness" class="nav-link" data-nav="/fairness"><span class="ico">🛡️</span><span>Provably Fair</span></a>
       <a href="#/perfil" class="nav-link" data-nav="/perfil"><span class="ico">👤</span><span>Perfil</span></a>
@@ -70,9 +64,9 @@
           </a>
         </div>
 
-        <div class="topbar-status muted">
-          <span class="pulse-dot"></span>
-          <span>PIXGO &amp; Stripe prontos · Provably Fair ativo</span>
+        <div class="topbar-search">
+          <span class="search-ico" aria-hidden="true">⌕</span>
+          <input type="search" id="globalSearch" placeholder="Buscar slot ou jogo..." aria-label="Buscar jogos" autocomplete="off">
         </div>
 
         <div class="topbar-right">
@@ -107,11 +101,11 @@
       <main class="content" id="viewRoot"></main>
 
       <footer class="site-footer">
-        <div><strong>Orbia Casino</strong> · +18 · Jogue com responsabilidade. Todos os jogos usam verificação criptográfica Provably Fair (HMAC-SHA256).</div>
+        <div><strong>Orbia Casino</strong> · +18 · Jogue com responsabilidade · Slot art by APEXSLOTS (CC BY 4.0)</div>
         <div class="flex gap-3">
+          <a href="#/slots" class="muted">Slots</a>
           <a href="#/fairness" class="muted">Provably Fair</a>
-          <a href="#/carteira" class="muted">Pagamentos</a>
-          <a href="#/vip" class="muted">Bônus &amp; VIP</a>
+          <a href="#/vip" class="muted">VIP</a>
         </div>
       </footer>
     </div>
@@ -119,25 +113,25 @@
 
   <!-- Mobile Bottom Nav -->
   <nav class="bottom-nav" aria-label="Navegação inferior">
-    <button type="button" class="bnav-item" data-bnav="/"><span class="ico">🏠</span><span>Início</span></button>
-    <button type="button" class="bnav-item" data-bnav="/jogo/crash"><span class="ico">🚀</span><span>Jogos</span></button>
+    <button type="button" class="bnav-item" data-bnav="/"><span class="ico">🏠</span><span>Lobby</span></button>
+    <button type="button" class="bnav-item" data-bnav="/slots"><span class="ico">🎰</span><span>Slots</span></button>
     <button type="button" class="bnav-item" id="bnavDeposit" aria-label="Depositar"><span class="bnav-deposit">+</span></button>
     <button type="button" class="bnav-item" data-bnav="/carteira"><span class="ico">💳</span><span>Carteira</span></button>
     <button type="button" class="bnav-item" data-bnav="/perfil"><span class="ico">👤</span><span>Perfil</span></button>
   </nav>
 
-  <!-- Floating AI Support -->
-  <button type="button" class="chat-fab" id="chatFab" title="Suporte IA Orbia" aria-label="Abrir suporte IA">💬</button>
-  <div class="chat-drawer hidden" id="chatDrawer" role="dialog" aria-label="Suporte IA Orbia">
+  <!-- Floating AI Concierge -->
+  <button type="button" class="chat-fab" id="chatFab" title="Assistente Orbia" aria-label="Abrir assistente">💬</button>
+  <div class="chat-drawer hidden" id="chatDrawer" role="dialog" aria-label="Assistente Orbia">
     <div class="chat-head">
       <div>
-        <strong style="font-size:0.9rem;">Suporte IA Orbia</strong>
+        <strong style="font-size:0.9rem;">Assistente Orbia</strong>
         <div class="muted" style="font-size:0.7rem;">Atendimento instantâneo 24/7</div>
       </div>
       <button type="button" class="icon-btn" style="width:32px;height:32px;" id="chatClose" aria-label="Fechar chat">✕</button>
     </div>
     <div class="chat-body" id="chatBody">
-      <div class="chat-msg bot">Olá! Sou o assistente do Orbia Casino. Posso tirar dúvidas sobre depósitos PIX (PIXGO), EUR (Stripe), bônus ou Provably Fair.</div>
+      <div class="chat-msg bot">Olá! Posso recomendar slots, explicar bônus, ajudar com sua carteira ou com a verificação Provably Fair.</div>
     </div>
     <form class="chat-form" id="chatForm">
       <input class="input" style="min-height:40px;" id="chatInput" placeholder="Pergunte algo..." autocomplete="off">
@@ -152,7 +146,7 @@
       <div class="text-center mb-3">
         <div class="brand-mark" style="margin:0 auto 10px;width:44px;height:44px;font-size:1.3rem;">O</div>
         <h2 id="authModalTitle" style="margin:0;font-size:1.3rem;font-weight:800;">Bem-vindo ao Orbia Casino</h2>
-        <p class="muted mt-1" style="margin:4px 0 0;font-size:0.84rem;">Cadastro em 15 segundos · Resgate bônus de boas-vindas</p>
+        <p class="muted mt-1" style="margin:4px 0 0;font-size:0.84rem;">Cadastro rápido · Libere seu bônus de boas-vindas</p>
       </div>
       <div class="modal-tabs">
         <button type="button" class="modal-tab active" data-auth-tab="login">Entrar</button>
@@ -188,8 +182,8 @@
         <div class="field">
           <label for="regCurrency">Moeda principal</label>
           <select id="regCurrency" class="select">
-            <option value="BRL">BRL — Real Brasileiro (PIXGO)</option>
-            <option value="EUR">EUR — Euro (Stripe)</option>
+            <option value="BRL">BRL — Real Brasileiro (R$)</option>
+            <option value="EUR">EUR — Euro (€)</option>
           </select>
         </div>
         <p id="regErr" class="text-danger hidden" style="margin:0;font-size:0.82rem;"></p>
@@ -202,8 +196,8 @@
   <div class="modal-backdrop hidden" id="depositModal" role="dialog" aria-modal="true" aria-label="Depositar">
     <div class="modal">
       <button type="button" class="modal-close" data-close-modal="depositModal" aria-label="Fechar">✕</button>
-      <h2 style="margin:0 0 4px;font-size:1.25rem;font-weight:800;">Depósito rápido</h2>
-      <p class="muted" style="margin:0 0 16px;font-size:0.82rem;">PIXGO (BRL) · Stripe (EUR) · Fallback automático USDT / SEPA</p>
+      <h2 style="margin:0 0 4px;font-size:1.25rem;font-weight:800;">Adicionar saldo</h2>
+      <p class="muted" style="margin:0 0 16px;font-size:0.82rem;">Escolha seu método preferido abaixo.</p>
       <div id="depositModalBody"></div>
     </div>
   </div>

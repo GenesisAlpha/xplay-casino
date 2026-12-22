@@ -119,6 +119,7 @@ module.exports = {
   CORS_ORIGINS,
   DB_PATH: process.env.DB_PATH || '/data/portal.db',
   LEGACY_DB_PATH: process.env.LEGACY_DB_PATH || path.join(__dirname, '..', 'portal.db'),
+  SLOTS_DIST_DIR: process.env.SLOTS_DIST_DIR || '/app/slots-dist',
   JWT_SECRET,
   JWT_TTL_SECONDS: Number.parseInt(process.env.JWT_TTL_SECONDS || String(60 * 60 * 24), 10),
   ADMIN_INIT_PASSWORD: process.env.ADMIN_INIT_PASSWORD || '',

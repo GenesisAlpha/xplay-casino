@@ -4,9 +4,11 @@ const path = require('path');
 const express = require('express');
 const config = require('./src/config');
 const { openDb, getDb, closeDb, withTransaction, getBalance, getAllBalances, recordTransaction, getVipTier } = require('./src/db');
-const { hashPassword, verifyPassword, signJwt, authenticate, createRateLimiter } = require('./src/auth');
+const { hashPassword, verifyPassword, signJwt, setSessionCookie, clearSessionCookie, authenticate, createRateLimiter } = require('./src/auth');
+const { getSlotMeta } = require('./src/slots/catalog');
 
 const gamesRouter = require('./src/routes/games');
+const slotEngineRouter = require('./src/routes/slotEngine');
 const paymentsRouter = require('./src/routes/payments');
 const bonusesRouter = require('./src/routes/bonuses');
 const adminRouter = require('./src/routes/admin');
@@ -32,7 +34,7 @@ app.use(
 // Security headers & CORS
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
 
@@ -133,6 +135,7 @@ app.post('/api/auth/register', authLimiter, async (req, res) => {
     });
 
     const token = signJwt({ sub: created.id, username: created.username, role: created.role });
+    setSessionCookie(res, token);
     res.status(201).json({ token, ...serializeUserResponse(created) });
   } catch (err) {
     if (err.message && /UNIQUE/i.test(err.message)) {
@@ -161,11 +164,17 @@ app.post('/api/auth/login', authLimiter, async (req, res) => {
     }
 
     const token = signJwt({ sub: user.id, username: user.username, role: user.role });
+    setSessionCookie(res, token);
     res.json({ token, ...serializeUserResponse(user) });
   } catch (err) {
     console.error('[auth/login]', err);
     res.status(500).json({ error: 'erro_interno', message: 'Erro ao entrar.' });
   }
+});
+
+app.post('/api/auth/logout', (_req, res) => {
+  clearSessionCookie(res);
+  res.json({ ok: true });
 });
 
 // ---------------------------------------------------------------------------
@@ -174,6 +183,7 @@ app.post('/api/auth/login', authLimiter, async (req, res) => {
 app.get('/api/profile', authenticate, (req, res) => {
   const user = getDb().prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
   if (!user) return res.status(404).json({ error: 'usuario_nao_encontrado' });
+  if (req.authToken) setSessionCookie(res, req.authToken);
   res.json(serializeUserResponse(user));
 });
 
@@ -211,6 +221,7 @@ app.put('/api/profile', authenticate, (req, res) => {
     db.prepare(`UPDATE users SET ${updates.join(', ')} WHERE id = ?`).run(...params);
     const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
     const token = signJwt({ sub: updated.id, username: updated.username, role: updated.role });
+    setSessionCookie(res, token);
     res.json({ ok: true, token, ...serializeUserResponse(updated) });
   } catch (err) {
     if (err.message && /UNIQUE/i.test(err.message)) {
@@ -309,6 +320,7 @@ app.post('/api/wallet/deposit', authenticate, (req, res) => {
 
 // Mount feature routers
 app.use('/api', gamesRouter);
+app.use('/api', slotEngineRouter);
 app.use('/api', paymentsRouter);
 app.use('/api', bonusesRouter);
 app.use('/api', adminRouter);
@@ -317,6 +329,54 @@ app.use('/api', llmRouter);
 // API 404
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'rota_nao_encontrada', message: 'Endpoint da API nao encontrado.' });
+});
+
+// Redirect legacy slot login route to SPA login modal
+app.get(['/login', '/login/'], (_req, res) => {
+  res.redirect(302, '/#/login');
+});
+
+// Serve 12 studio slot tiles, demo builds (/slots/<slug>/) and real-money builds (/play/<slug>/)
+const slotsDistDir = config.SLOTS_DIST_DIR;
+const fs = require('fs');
+
+app.use(
+  '/tiles',
+  express.static(path.join(slotsDistDir, 'tiles'), {
+    maxAge: '7d',
+    etag: true,
+  })
+);
+
+app.use(
+  '/slots',
+  express.static(path.join(slotsDistDir, 'slots'), {
+    etag: true,
+    setHeaders: (res, filePath) => {
+      if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      } else if (filePath.endsWith('.html')) {
+        res.setHeader('Cache-Control', 'no-cache');
+      }
+    },
+  })
+);
+
+app.get('/play/:slug', (req, res) => {
+  const meta = getSlotMeta(req.params.slug);
+  if (!meta) return res.status(404).send('Slot not found');
+  return res.redirect(301, `/play/${meta.slug}/`);
+});
+
+app.get(['/play/:slug/', '/play/:slug/index.html'], (req, res) => {
+  const meta = getSlotMeta(req.params.slug);
+  if (!meta) return res.status(404).send('Slot not found');
+  const indexPath = path.join(slotsDistDir, 'slots', meta.slug, 'index.html');
+  if (!fs.existsSync(indexPath)) {
+    return res.status(503).send('Slot indisponivel no momento.');
+  }
+  res.setHeader('Cache-Control', 'no-cache');
+  return res.sendFile(indexPath);
 });
 
 // Serve static SPA assets

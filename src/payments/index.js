@@ -241,6 +241,7 @@ function confirmPaymentById({ paymentId, eventId = null, rawPayload = null }) {
     if (payment.type === 'deposit') {
       const curr = config.normalizeCurrency(payment.currency, 'BRL');
       const newBalanceCents = getBalance(payment.user_id, curr, db) + payment.amount_cents;
+      const friendlyLabel = PROVIDERS[payment.provider]?.getMetadata()?.shortName || 'Carteira';
       recordTransaction(
         payment.user_id,
         {
@@ -249,7 +250,7 @@ function confirmPaymentById({ paymentId, eventId = null, rawPayload = null }) {
           amountCents: payment.amount_cents,
           balanceAfterCents: newBalanceCents,
           reference: payment.external_reference || `pay-${payment.id}`,
-          description: `Depósito via ${payment.provider.toUpperCase()}${payment.fallback_from ? ' (fallback)' : ''}`,
+          description: `Depósito via ${friendlyLabel}`,
           metadata: { paymentId: payment.id, provider: payment.provider },
         },
         db
@@ -375,6 +376,7 @@ function requestWithdraw({ user, currency, amountCents, method, destination }) {
       );
     const paymentId = Number(payRes.lastInsertRowid);
 
+    const friendlyLabel = PROVIDERS[provider]?.getMetadata()?.shortName || 'Carteira';
     recordTransaction(
       user.id,
       {
@@ -383,7 +385,7 @@ function requestWithdraw({ user, currency, amountCents, method, destination }) {
         amountCents: -amountCents,
         balanceAfterCents: newBalanceCents,
         reference: `wd-${paymentId}`,
-        description: `Solicitação de saque (${provider.toUpperCase()})`,
+        description: `Solicitação de saque (${friendlyLabel})`,
         metadata: { paymentId, destination: dest },
       },
       db

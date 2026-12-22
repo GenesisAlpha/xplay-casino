@@ -14,16 +14,16 @@ function getStatus() {
 function getMetadata() {
   return {
     id: PROVIDER_ID,
-    name: 'PIX Instantâneo (PIXGO)',
-    shortName: 'PIXGO',
+    name: 'PIX Instantâneo',
+    shortName: 'PIX',
     currencies: ['BRL'],
     priority: { BRL: 1 },
     status: getStatus(),
-    badge: 'Mais Rápido',
-    eta: 'Até 15s',
+    badge: 'Instantâneo',
+    eta: 'Segundos',
     feeLabel: '0% taxa',
     role: 'primary',
-    description: 'QR Code PIX e Copia-e-Cola com confirmação automática via webhook PIXGO.',
+    description: 'QR Code e Copia-e-Cola com crédito automático na sua carteira.',
   };
 }
 
@@ -142,7 +142,7 @@ async function createPixCharge({ user, currency, amountCents, paymentId }) {
     qrSvg: generateSandboxQrSvg(pixCode),
     expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
     instructions:
-      'Modo Sandbox PIXGO ativo (adicione PIXGO_API_KEY no .env para cobranças PIX reais). Use o botão "Simular confirmação de pagamento (PIXGO)" abaixo para testar o webhook.',
+      'Escaneie o QR Code ou copie o código PIX no app do seu banco para confirmar o depósito.',
   };
 }
 

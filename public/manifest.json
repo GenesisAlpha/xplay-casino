@@ -2,15 +2,15 @@
   "id": "/",
   "name": "Orbia Casino",
   "short_name": "Orbia",
-  "description": "Orbia Casino — jogos Originais Provably Fair, PIX instantâneo via PIXGO e pagamentos EUR via Stripe.",
+  "description": "Orbia Casino — 12 slots de estúdio em alta definição e 5 jogos originais verificáveis.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
   "prefer_related_applications": false,
   "launch_handler": { "client_mode": "navigate-existing" },
-  "background_color": "#07090f",
-  "theme_color": "#f59e0b",
+  "background_color": "#060910",
+  "theme_color": "#f5b82e",
   "dir": "ltr",
   "lang": "pt-BR",
   "categories": ["games", "entertainment"],
@@ -23,13 +23,13 @@
   ],
   "shortcuts": [
     {
-      "name": "Orbia Crash",
-      "short_name": "Crash",
-      "url": "/#/jogo/crash",
+      "name": "House of Ra",
+      "short_name": "House of Ra",
+      "url": "/#/slot/house-of-ra",
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
     },
     {
-      "name": "Carteira PIX / Stripe",
+      "name": "Carteira",
       "short_name": "Carteira",
       "url": "/#/carteira",
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]

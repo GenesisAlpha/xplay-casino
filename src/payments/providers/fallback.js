@@ -16,11 +16,11 @@ const cryptoUsdt = {
       currencies: ['BRL', 'EUR'],
       priority: { BRL: 2, EUR: 2 },
       status: this.getStatus(),
-      badge: 'Fallback Crypto',
+      badge: 'Cripto',
       eta: '2–10 min',
       feeLabel: 'Rede TRC20',
-      role: 'fallback',
-      description: 'Deposito em stablecoin USDT para fallback global sem limite bancario.',
+      role: 'secondary',
+      description: 'Depósito em stablecoin USDT com liquidação rápida.',
     };
   },
   async createDeposit({ paymentId, currency, amountCents }) {
@@ -62,16 +62,16 @@ const pixManual = {
   getMetadata() {
     return {
       id: 'pix_manual',
-      name: 'PIX Reserva (Chave Direta)',
-      shortName: 'PIX Reserva',
+      name: 'PIX Direto',
+      shortName: 'PIX Direto',
       currencies: ['BRL'],
       priority: { BRL: 3 },
       status: 'manual',
-      badge: 'Fallback Bancário',
+      badge: 'Alternativo',
       eta: '5–15 min',
       feeLabel: '0% taxa',
-      role: 'fallback',
-      description: 'Canal de contingencia caso o PIXGO passe por instabilidade temporaria.',
+      role: 'secondary',
+      description: 'Transferência direta via chave PIX com confirmação rápida.',
     };
   },
   async createDeposit({ paymentId, amountCents }) {
@@ -95,16 +95,16 @@ const sepaManual = {
   getMetadata() {
     return {
       id: 'sepa_manual',
-      name: 'Transferência SEPA (IBAN)',
+      name: 'Transferência SEPA',
       shortName: 'SEPA',
       currencies: ['EUR'],
       priority: { EUR: 3 },
       status: 'manual',
-      badge: 'Fallback Bancário',
+      badge: 'Bancário',
       eta: '1–24h',
       feeLabel: '0% taxa',
-      role: 'fallback',
-      description: 'Alternativa europeia em EUR caso o gateway de cartao Stripe esteja indisponivel.',
+      role: 'secondary',
+      description: 'Transferência bancária europeia em EUR via IBAN.',
     };
   },
   async createDeposit({ paymentId, amountCents }) {
@@ -129,16 +129,16 @@ const demoInstant = {
   getMetadata() {
     return {
       id: 'demo_instant',
-      name: 'Crédito Instantâneo (Sandbox)',
-      shortName: 'Demo',
+      name: 'Crédito Rápido',
+      shortName: 'Crédito',
       currencies: ['BRL', 'EUR'],
       priority: { BRL: 4, EUR: 4 },
       status: this.getStatus(),
-      badge: 'Teste Imediato',
+      badge: 'Instantâneo',
       eta: 'Instantâneo',
       feeLabel: 'Grátis',
       role: 'sandbox',
-      description: 'Credita saldo de teste imediatamente para experimentar todos os jogos.',
+      description: 'Crédito imediato na carteira para experimentar os jogos.',
     };
   },
   async createDeposit({ paymentId }) {

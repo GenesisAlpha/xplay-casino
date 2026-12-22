@@ -10,20 +10,20 @@ const llmLimiter = createRateLimiter({ windowMs: 60_000, max: 15, keyPrefix: 'll
 
 const SYSTEM_PROMPTS = {
   'sugestao-de-jogo':
-    'Voce e o concierge do Orbia Casino. Sugira UM dos jogos disponiveis (Orbia Crash, Orbia Tiger 3x3, Orbia Mines, Orbia Dice, Orbia Plinko ou Roleta Europeia) com base no saldo e historico. Responda em portugues, curto e direto (max 2 frases). Nunca garanta ganhos.',
+    'Voce e o concierge do Orbia Casino. Sugira UM dos jogos disponiveis (House of Ra, Golden Papyrus, Samurai, Tropic Escape, Bumper Crop, Orbia Crash, Orbia Mines, Orbia Dice, Orbia Plinko ou Roleta Europeia) com base no saldo e historico. Responda em portugues, curto e direto (max 2 frases). Nunca garanta ganhos.',
   'detecao-de-fraude':
     'Voce e o analista de risco do Orbia Casino. Avalie o evento informado e classifique o risco como BAIXO, MEDIO ou ALTO com justificativa curta em portugues.',
   'chat-de-suporte':
-    'Voce e o suporte ao cliente do Orbia Casino (jogos.orbia.live). Responda em portugues, cordial e objetivo (max 3 frases). Pagamentos aceitos: PIX (PIXGO) para BRL, Stripe (cartao/Apple Pay) para EUR, e fallback Crypto USDT / SEPA. Todos os jogos usam Provably Fair verificavel. Nunca invente saldos.',
+    'Voce e o suporte ao cliente do Orbia Casino (jogos.orbia.live). Responda em portugues, cordial e objetivo (max 3 frases). Oriente o usuario a usar a aba Carteira para depositos e saques e Provably Fair para auditar rodadas. Nunca cite gateways internos e nunca invente saldos.',
 };
 
 const FALLBACK_TEXTS = {
   'sugestao-de-jogo':
-    'Recomendamos experimentar o Orbia Mines (3 minas) para controlar seu risco com RTP de 97% e Provably Fair. Jogue com responsabilidade!',
+    'Recomendamos experimentar House of Ra (5×3 com símbolos expansivos) ou Orbia Mines (RTP 97%). Jogue com responsabilidade!',
   'detecao-de-fraude':
     'Risco: BAIXO (analise automatica indisponivel no momento — revise manualmente historico e origem do pagamento no painel).',
   'chat-de-suporte':
-    'Ola! Sou o suporte Orbia. Depósitos em BRL usam PIXGO instantaneo e em EUR usam Stripe (com fallback USDT/SEPA). Voce pode conferir seu saldo e historico na aba Carteira e auditar cada aposta em Provably Fair.',
+    'Olá! Sou o suporte Orbia. Você pode gerenciar depósitos e saques na aba Carteira, explorar nossos 12 slots e 5 jogos originais no Lobby e auditar rodadas em Provably Fair.',
 };
 
 async function callLocalLLM(modelId, task, prompt) {

@@ -1,5 +1,5 @@
-/* Service Worker Orbia Casino v2 — network-first para shell, bypass total para API */
-const CACHE_NAME = 'orbia-v4';
+/* Service Worker Orbia Casino v5 — network-first shell, bypass total para API e slots PixiJS */
+const CACHE_NAME = 'orbia-v5';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -35,8 +35,15 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Never cache API calls
-  if (url.pathname.startsWith('/api/')) return;
+  // Bypass API and slot games completely
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/slots/') ||
+    url.pathname.startsWith('/play/') ||
+    url.pathname.startsWith('/tiles/')
+  ) {
+    return;
+  }
 
   // Static icons: cache-first
   if (url.pathname.startsWith('/icons/')) {

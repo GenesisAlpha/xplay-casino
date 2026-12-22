@@ -8,10 +8,12 @@ services:
     environment:
       - DB_PATH=/data/portal.db
       - PORT=3000
+      - SLOTS_DIST_DIR=/app/slots-dist
     ports:
       - "3003:3000"
     volumes:
       - portal_data:/data
+      - /srv/orbia-slots:/app/slots-dist:ro
     networks:
       - portal_net
       - atlas-ai-network

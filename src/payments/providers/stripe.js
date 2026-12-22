@@ -14,16 +14,16 @@ function getStatus() {
 function getMetadata() {
   return {
     id: PROVIDER_ID,
-    name: 'Stripe (Cartão / Apple Pay / SEPA)',
-    shortName: 'Stripe',
+    name: 'Cartão / Apple Pay',
+    shortName: 'Cartão',
     currencies: ['EUR'],
     priority: { EUR: 1 },
     status: getStatus(),
-    badge: 'Primário EUR',
+    badge: 'Instantâneo',
     eta: 'Instantâneo',
-    feeLabel: '0% taxa Orbia',
+    feeLabel: '0% taxa',
     role: 'primary',
-    description: 'Checkout seguro Stripe com cartão Visa/Mastercard, Apple Pay e Google Pay.',
+    description: 'Visa, Mastercard, Apple Pay e Google Pay em EUR.',
   };
 }
 
@@ -95,7 +95,7 @@ async function createCheckoutSession({ user, currency, amountCents, paymentId })
     qrSvg: null,
     expiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
     instructions:
-      'Modo Sandbox ativo (adicione STRIPE_SECRET_KEY no .env para ativar o checkout real da Stripe). Use o botao abaixo para simular a confirmacao do webhook.',
+      'Confirme o depósito no ambiente seguro para creditar o saldo em EUR.',
   };
 }
 

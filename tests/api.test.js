@@ -19,6 +19,7 @@ process.env.CORS_ORIGINS = 'https://jogos.orbia.live';
 
 const { start } = require('../server');
 const { closeDb, getDb } = require('../src/db');
+const { registerMockEngine } = require('../src/slots/catalog');
 
 let baseUrl = '';
 let server = null;
@@ -55,12 +56,127 @@ test('health & catalog endpoints respond ok', async () => {
 
   const g = await req('/api/games');
   assert.equal(g.status, 200);
-  assert.equal(g.data.games.length, 6);
+  assert.equal(g.data.games.length, 5);
+
+  const sl = await req('/api/slots');
+  assert.equal(sl.status, 200);
+  assert.equal(sl.data.slots.length, 12);
+
+  // Regression: player-facing shell/manifest must NOT expose payment gateway names
+  const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  const manifestJson = fs.readFileSync(path.join(__dirname, '..', 'public', 'manifest.json'), 'utf8');
+  for (const forbidden of [/pixgo/i, /stripe/i, /fallback/i]) {
+    assert.doesNotMatch(indexHtml, forbidden);
+    assert.doesNotMatch(manifestJson, forbidden);
+  }
 
   const html = await fetch(`${baseUrl}/`);
   assert.equal(html.status, 200);
   const text = await html.text();
   assert.match(text, /Orbia Casino/);
+});
+
+test('cookie auth and RGS slot protocol (session, spin, idempotency, held bonus & deliver)', async () => {
+  // Login and capture orbia_session cookie
+  const loginResp = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'demo', password: 'demo123' }),
+  });
+  assert.equal(loginResp.status, 200);
+  const setCookie = loginResp.headers.get('set-cookie') || '';
+  assert.match(setCookie, /orbia_session=/);
+  const cookieHeader = setCookie.split(';')[0];
+
+  // Register deterministic mock engines for test isolation
+  registerMockEngine('house-of-ra', {
+    playRound() {
+      return { baseSpin: { grid: [], totalWin: 2 }, totalWin: 2 };
+    },
+  });
+  registerMockEngine('golden-papyrus', {
+    playRound() {
+      return { baseSpin: { grid: [], totalWin: 1 }, bonus: { spins: [], totalWin: 10 }, totalWin: 11 };
+    },
+  });
+
+  try {
+    // 1) Session works strictly with Cookie (no Authorization header)
+    const sResp = await fetch(`${baseUrl}/api/game/session?game=house-of-ra`, {
+      headers: { Cookie: cookieHeader },
+    });
+    assert.equal(sResp.status, 200);
+    const sData = await sResp.json();
+    const startBal = sData.balanceCents;
+    assert.equal(sData.pending, null);
+
+    // 2) Normal spin + idempotent replay
+    const key1 = 'idem-test-key-001';
+    const sp1 = await fetch(`${baseUrl}/api/game/spin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ game: 'house-of-ra', key: key1, betCents: 100, play: { type: 'base' } }),
+    });
+    const d1 = await sp1.json();
+    assert.equal(sp1.status, 200);
+    assert.equal(d1.ok, true);
+    assert.equal(d1.held, false);
+    assert.equal(d1.winCents, 200);
+    assert.equal(d1.balanceCents, startBal + 100);
+
+    const sp1Replay = await fetch(`${baseUrl}/api/game/spin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ game: 'house-of-ra', key: key1, betCents: 100, play: { type: 'base' } }),
+    });
+    const d1r = await sp1Replay.json();
+    assert.equal(sp1Replay.status, 200);
+    assert.equal(d1r.replay, true);
+    assert.equal(d1r.balanceCents, startBal + 100);
+
+    // 3) Bonus spin holds win until /api/game/deliver
+    const preBonusBal = d1.balanceCents;
+    const spBonus = await fetch(`${baseUrl}/api/game/spin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ game: 'golden-papyrus', key: 'idem-bonus-001', betCents: 100, play: { type: 'base' } }),
+    });
+    const dbData = await spBonus.json();
+    assert.equal(spBonus.status, 200);
+    assert.equal(dbData.held, true);
+    assert.equal(dbData.winCents, 1100);
+    assert.equal(dbData.balanceCents, preBonusBal - 100);
+
+    // New spin is blocked while bonus is held
+    const spBlocked = await fetch(`${baseUrl}/api/game/spin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ game: 'golden-papyrus', key: 'idem-bonus-002', betCents: 100, play: { type: 'base' } }),
+    });
+    assert.equal(spBlocked.status, 409);
+
+    // Deliver credits win exactly once (idempotent)
+    const del1 = await fetch(`${baseUrl}/api/game/deliver`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ game: 'golden-papyrus', roundId: dbData.roundId }),
+    });
+    const del1Data = await del1.json();
+    assert.equal(del1.status, 200);
+    assert.equal(del1Data.balanceCents, preBonusBal - 100 + 1100);
+
+    const del2 = await fetch(`${baseUrl}/api/game/deliver`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+      body: JSON.stringify({ game: 'golden-papyrus', roundId: dbData.roundId }),
+    });
+    const del2Data = await del2.json();
+    assert.equal(del2Data.alreadyDelivered, true);
+    assert.equal(del2Data.balanceCents, preBonusBal - 100 + 1100);
+  } finally {
+    registerMockEngine('house-of-ra', null);
+    registerMockEngine('golden-papyrus', null);
+  }
 });
 
 test('auth, bonus, multi-currency wallet, PIXGO/Stripe sandbox & idempotency', async () => {

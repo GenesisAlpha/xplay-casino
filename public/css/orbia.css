@@ -1283,3 +1283,313 @@ table.data-table {
 @media (max-width: 1023px) {
   .toast-container { top: auto; bottom: calc(var(--bottomnav-h) + 18px + env(safe-area-inset-bottom)); right: 12px; left: 12px; max-width: none; }
 }
+
+/* ============================================================================
+   Orbia Casino v3 — Studio Slots Showcase, Theater Mode & Topbar Search
+   ============================================================================ */
+
+.topbar-search {
+  position: relative;
+  flex: 1;
+  max-width: 340px;
+}
+.topbar-search input {
+  width: 100%;
+  height: 40px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  padding: 0 14px 0 36px;
+  font-size: 0.85rem;
+  color: var(--text);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.topbar-search input:focus {
+  outline: none;
+  border-color: rgba(245, 184, 46, 0.55);
+  box-shadow: 0 0 0 3px rgba(245, 184, 46, 0.12);
+}
+.topbar-search .search-ico {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-dim);
+  font-size: 1rem;
+  pointer-events: none;
+}
+
+/* Studio Hero Collage */
+.hero-showcase {
+  position: relative;
+  overflow: hidden;
+  border-radius: 26px;
+  border: 1px solid rgba(245, 184, 46, 0.28);
+  background:
+    radial-gradient(680px 380px at 84% 38%, rgba(245, 184, 46, 0.22), transparent 62%),
+    radial-gradient(460px 300px at 18% 92%, rgba(16, 185, 129, 0.14), transparent 58%),
+    linear-gradient(125deg, #0b111e 0%, #0f1729 58%, #16141f 100%);
+  padding: 36px 38px;
+  display: grid;
+  grid-template-columns: 1.12fr 0.88fr;
+  gap: 28px;
+  align-items: center;
+  box-shadow: 0 28px 70px -28px rgba(0, 0, 0, 0.9);
+}
+.hero-showcase h1 {
+  margin: 14px 0 12px;
+  font-size: clamp(2rem, 3.8vw, 3.15rem);
+  line-height: 1.05;
+  letter-spacing: -0.032em;
+  font-weight: 800;
+}
+.hero-showcase h1 span {
+  background: linear-gradient(95deg, #ffe08a 0%, #f5b82e 52%, #fb923c 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.hero-showcase p {
+  color: var(--text-muted);
+  font-size: 0.98rem;
+  max-width: 48ch;
+  margin: 0 0 22px;
+}
+.hero-mosaic {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.hero-tile {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  aspect-ratio: 16 / 10;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 16px 32px -12px rgba(0, 0, 0, 0.75);
+  transition: transform 0.28s ease, border-color 0.28s ease;
+  display: block;
+}
+.hero-tile:hover {
+  transform: translateY(-4px) scale(1.02);
+  border-color: var(--gold);
+}
+.hero-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.hero-tile-cap {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 20px 10px 8px;
+  background: linear-gradient(to top, rgba(6, 9, 16, 0.92), transparent);
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+/* Studio Slots Grid (full-bleed WebP art!) */
+.slot-catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+.slot-card {
+  position: relative;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--card);
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+.slot-card:hover {
+  transform: translateY(-5px);
+  border-color: rgba(245, 184, 46, 0.55);
+  box-shadow: 0 22px 44px -18px rgba(245, 184, 46, 0.3);
+}
+.slot-card-art {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background: #0a0f1a;
+}
+.slot-card-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.35s ease;
+}
+.slot-card:hover .slot-card-art img { transform: scale(1.07); }
+.slot-card-art .badge { position: absolute; top: 10px; left: 10px; z-index: 2; }
+.slot-card-art .game-rtp { top: 10px; right: 10px; z-index: 2; }
+.slot-card-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(6, 9, 16, 0.74);
+  backdrop-filter: blur(4px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  z-index: 3;
+}
+.slot-card:hover .slot-card-overlay,
+.slot-card:focus-within .slot-card-overlay { opacity: 1; }
+.slot-card-body {
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.slot-card-title {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.slot-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.73rem;
+  color: var(--text-muted);
+}
+
+/* Originals 5-up grid with crisp SVG art */
+.originals-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 14px;
+}
+.orig-card {
+  position: relative;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--card);
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+.orig-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(245, 184, 46, 0.5);
+  box-shadow: 0 20px 38px -18px rgba(16, 185, 129, 0.28);
+}
+.orig-art {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.orig-art svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.orig-art .badge { position: absolute; top: 9px; left: 9px; }
+.orig-body { padding: 11px 13px 13px; }
+.orig-title { margin: 0 0 2px; font-size: 0.94rem; font-weight: 800; }
+.orig-sub { font-size: 0.72rem; color: var(--text-muted); display: flex; justify-content: space-between; }
+
+/* Immersive Slot Theater */
+.theater-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.theater-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+}
+.theater-stage {
+  position: relative;
+  width: 100%;
+  height: min(78vh, 760px);
+  min-height: 460px;
+  border-radius: 20px;
+  overflow: hidden;
+  border: 1px solid rgba(245, 184, 46, 0.22);
+  background: #05070c;
+  box-shadow: 0 28px 65px -24px rgba(0, 0, 0, 0.95);
+}
+.theater-stage iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  background: #05070c;
+}
+.mode-switch {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: #070b14;
+  border: 1px solid var(--border);
+  gap: 2px;
+}
+.mode-btn {
+  min-height: 32px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.mode-btn.active { background: var(--gold); color: #0b0d12; }
+.theater-strip {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 6px 0 2px;
+}
+.theater-mini {
+  width: 120px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--card);
+  transition: border-color 0.15s;
+}
+.theater-mini:hover, .theater-mini.active { border-color: var(--gold); }
+.theater-mini img { width: 100%; aspect-ratio: 4/3; object-fit: cover; display: block; }
+.theater-mini span { display: block; padding: 5px 7px; font-size: 0.7rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+@media (max-width: 1200px) {
+  .originals-grid { grid-template-columns: repeat(3, 1fr); }
+}
+@media (max-width: 1023px) {
+  .topbar-search { display: none; }
+  .hero-showcase { grid-template-columns: 1fr; padding: 24px 20px; }
+  .slot-catalog-grid { grid-template-columns: repeat(3, 1fr); }
+  .theater-stage { height: 68vh; min-height: 380px; }
+}
+@media (max-width: 680px) {
+  .slot-catalog-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .originals-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .slot-card-overlay { opacity: 0; pointer-events: none; }
+  .slot-card:active .slot-card-overlay { opacity: 0; }
+  .theater-stage { height: 62vh; min-height: 340px; border-radius: 14px; }
+}

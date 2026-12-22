@@ -194,6 +194,25 @@ function initSchema(db) {
       payload_json TEXT,
       processed_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS slot_rounds (
+      id TEXT PRIMARY KEY,
+      idempotency_key TEXT NOT NULL UNIQUE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      game_slug TEXT NOT NULL,
+      currency TEXT NOT NULL,
+      bet_cents INTEGER NOT NULL,
+      win_cents INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL CHECK(status IN ('held','delivered','settled')),
+      round_json TEXT NOT NULL,
+      server_seed_hash TEXT,
+      client_seed TEXT,
+      nonce INTEGER,
+      created_at TEXT NOT NULL,
+      delivered_at TEXT
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_slot_rounds_user_game_status ON slot_rounds(user_id, game_slug, status);
   `);
 
   // Idempotent column migrations for existing v1 databases
@@ -233,8 +252,9 @@ function initSchema(db) {
     console.warn('[db] aviso ao criar idx_payments_provider_ref:', err.message);
   }
 
-  // Record v2 migration marker
+  // Record migration markers
   db.prepare("INSERT OR IGNORE INTO schema_migrations(name) VALUES ('orbia-v2-multicurrency')").run();
+  db.prepare("INSERT OR IGNORE INTO schema_migrations(name) VALUES ('orbia-v3-slot-rgs')").run();
 
   // Seed initial accounts only if the database is completely empty
   const count = db.prepare('SELECT COUNT(*) AS n FROM users').get();

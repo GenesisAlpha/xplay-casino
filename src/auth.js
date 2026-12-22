@@ -82,13 +82,60 @@ function verifyJwt(token) {
   }
 }
 
-function authenticate(req, res, next) {
+const SESSION_COOKIE_NAME = 'orbia_session';
+
+function parseCookies(header) {
+  const out = {};
+  if (!header || typeof header !== 'string') return out;
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    if (!k) continue;
+    try { out[k] = decodeURIComponent(v); } catch (_) { out[k] = v; }
+  }
+  return out;
+}
+
+function setSessionCookie(res, token) {
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    `Max-Age=${config.JWT_TTL_SECONDS}`,
+  ];
+  if (config.IS_PROD) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function clearSessionCookie(res) {
+  const parts = [
+    `${SESSION_COOKIE_NAME}=`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    'Max-Age=0',
+  ];
+  if (config.IS_PROD) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function extractToken(req) {
   const header = req.headers.authorization || '';
   const match = header.match(/^Bearer\s+(.+)$/i);
-  if (!match) {
+  if (match) return match[1];
+  const cookies = parseCookies(req.headers.cookie);
+  return cookies[SESSION_COOKIE_NAME] || null;
+}
+
+function authenticate(req, res, next) {
+  const rawToken = extractToken(req);
+  if (!rawToken) {
     return res.status(401).json({ error: 'token_necessario', message: 'Faca login para continuar.' });
   }
-  const payload = verifyJwt(match[1]);
+  const payload = verifyJwt(rawToken);
   if (!payload) {
     return res.status(401).json({ error: 'token_invalido', message: 'Sessao expirada ou invalida.' });
   }
@@ -109,6 +156,7 @@ function authenticate(req, res, next) {
       preferred_currency: config.normalizeCurrency(user.preferred_currency, 'BRL'),
       vip_xp: Number(user.vip_xp || 0),
     };
+    req.authToken = rawToken;
     next();
   } catch (err) {
     next(err);
@@ -168,6 +216,11 @@ function createRateLimiter({ windowMs = 60_000, max = 30, keyPrefix = 'global' }
 }
 
 module.exports = {
+  SESSION_COOKIE_NAME,
+  parseCookies,
+  setSessionCookie,
+  clearSessionCookie,
+  extractToken,
   hashPassword,
   verifyPassword,
   signJwt,
