@@ -202,6 +202,7 @@
     }
 
     function finishRound(data) {
+      if (!running && !session) return;
       stopTimers();
       session = null;
       btn.disabled = false;

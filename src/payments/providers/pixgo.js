@@ -142,7 +142,7 @@ async function createPixCharge({ user, currency, amountCents, paymentId }) {
     qrSvg: generateSandboxQrSvg(pixCode),
     expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
     instructions:
-      'Modo Sandbox PIXGO ativo (adicione PIXGO_API_KEY no .env para cobrancas PIX reais). Use o botao "Simular Pagamento PIX" para testar o webhook.',
+      'Modo Sandbox PIXGO ativo (adicione PIXGO_API_KEY no .env para cobranças PIX reais). Use o botão "Simular confirmação de pagamento (PIXGO)" abaixo para testar o webhook.',
   };
 }
 

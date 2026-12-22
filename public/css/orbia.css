@@ -1246,8 +1246,8 @@ table.data-table {
   .topbar { padding: 0 14px; }
   .topbar-mobile-brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 1rem; }
   .user-name { display: none; }
-  .content { padding: 16px 14px calc(var(--bottomnav-h) + 34px + env(safe-area-inset-bottom)); }
-  .site-footer { padding: 18px 14px calc(var(--bottomnav-h) + 28px + env(safe-area-inset-bottom)); }
+  .content { padding: 16px 14px calc(var(--bottomnav-h) + 46px + env(safe-area-inset-bottom)); }
+  .site-footer { padding: 18px 14px calc(var(--bottomnav-h) + 52px + env(safe-area-inset-bottom)); }
   .bottom-nav { display: grid; }
   .chat-fab { bottom: calc(var(--bottomnav-h) + 16px + env(safe-area-inset-bottom)); right: 14px; width: 48px; height: 48px; font-size: 1.2rem; }
   .chat-drawer { bottom: calc(var(--bottomnav-h) + 74px + env(safe-area-inset-bottom)); right: 12px; }
@@ -1261,9 +1261,23 @@ table.data-table {
 
 @media (max-width: 600px) {
   .game-grid { grid-template-columns: 1fr; }
+  .topbar { padding: 0 10px; gap: 6px; }
+  .topbar-mobile-brand span:last-child { display: none; }
+  .topbar-right { gap: 6px; }
+  .currency-switch { padding: 2px; }
+  .currency-btn { padding: 4px 7px; font-size: 0.7rem; min-height: 28px; }
   .wallet-pill-lbl { display: none; }
-  .wallet-pill { padding: 3px 4px 3px 9px; gap: 6px; }
-  .wallet-pill .btn-sm { padding: 0 10px; }
+  .wallet-pill { padding: 5px 10px; gap: 5px; border-radius: 10px; }
+  .wallet-pill-val { font-size: 0.78rem; }
+  .wallet-pill .btn-sm { padding: 0 8px; min-height: 30px; font-size: 0.74rem; }
+  #btnTopDeposit { display: none; }
+  .user-chip { padding: 2px; min-height: 34px; }
+  .user-avatar { width: 28px; height: 28px; font-size: 0.75rem; }
   .hide-xs { display: none !important; }
   .crash-canvas-wrap { height: 270px; }
+  .site-footer { padding-bottom: calc(var(--bottomnav-h) + 64px + env(safe-area-inset-bottom)); }
+}
+
+@media (max-width: 1023px) {
+  .toast-container { top: auto; bottom: calc(var(--bottomnav-h) + 18px + env(safe-area-inset-bottom)); right: 12px; left: 12px; max-width: none; }
 }
