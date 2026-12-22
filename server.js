@@ -362,15 +362,12 @@ app.use(
   })
 );
 
-app.get('/play/:slug', (req, res) => {
+app.get(['/play/:slug', '/play/:slug/index.html'], (req, res) => {
   const meta = getSlotMeta(req.params.slug);
   if (!meta) return res.status(404).send('Slot not found');
-  return res.redirect(301, `/play/${meta.slug}/`);
-});
-
-app.get(['/play/:slug/', '/play/:slug/index.html'], (req, res) => {
-  const meta = getSlotMeta(req.params.slug);
-  if (!meta) return res.status(404).send('Slot not found');
+  if (req.path === `/play/${meta.slug}`) {
+    return res.redirect(301, `/play/${meta.slug}/`);
+  }
   const indexPath = path.join(slotsDistDir, 'slots', meta.slug, 'index.html');
   if (!fs.existsSync(indexPath)) {
     return res.status(503).send('Slot indisponivel no momento.');

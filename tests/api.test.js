@@ -74,6 +74,13 @@ test('health & catalog endpoints respond ok', async () => {
   assert.equal(html.status, 200);
   const text = await html.text();
   assert.match(text, /Orbia Casino/);
+
+  // /play/:slug/ must NOT trigger a 301 self-redirect loop
+  const playRes = await fetch(`${baseUrl}/play/house-of-ra/`, { redirect: 'manual' });
+  assert.notEqual(playRes.status, 301);
+  const playNoSlash = await fetch(`${baseUrl}/play/house-of-ra`, { redirect: 'manual' });
+  assert.equal(playNoSlash.status, 301);
+  assert.equal(playNoSlash.headers.get('location'), '/play/house-of-ra/');
 });
 
 test('cookie auth and RGS slot protocol (session, spin, idempotency, held bonus & deliver)', async () => {
