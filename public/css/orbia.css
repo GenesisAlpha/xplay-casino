@@ -242,6 +242,8 @@ button, input, select, textarea {
 }
 
 .topbar-mobile-brand { display: none; }
+.topbar-status { display: flex; align-items: center; gap: 8px; font-size: 0.82rem; font-weight: 600; white-space: nowrap; }
+@media (max-width: 1120px) { .topbar-status { display: none; } }
 .topbar-right { display: flex; align-items: center; gap: 10px; }
 
 .currency-switch {

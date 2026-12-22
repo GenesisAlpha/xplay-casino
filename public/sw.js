@@ -1,5 +1,5 @@
 /* Service Worker Orbia Casino v2 — network-first para shell, bypass total para API */
-const CACHE_NAME = 'orbia-v3';
+const CACHE_NAME = 'orbia-v4';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
