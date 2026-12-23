@@ -12,7 +12,7 @@ const BONUS_DEFINITIONS = [
     code: 'WELCOME100',
     title: 'Bônus de Boas-Vindas Orbia',
     badge: 'NOVOS MEMBROS',
-    description: 'Receba crédito imediato para testar todos os 6 jogos Provably Fair sem compromisso.',
+    description: 'Receba crédito imediato para testar todos os 12 slots premium em alta definição.',
     amounts: {
       BRL: config.CURRENCY_CONFIG.BRL.welcomeBonusCents,
       EUR: config.CURRENCY_CONFIG.EUR.welcomeBonusCents,

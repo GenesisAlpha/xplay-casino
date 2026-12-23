@@ -1,5 +1,5 @@
-/* Service Worker Orbia Casino v6 — network-first shell, bypass total para API, slots PixiJS e retratos */
-const CACHE_NAME = 'orbia-v6';
+/* Service Worker Orbia Casino v7 — network-first shell, apenas 12 Slots Premium */
+const CACHE_NAME = 'orbia-v7';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -7,7 +7,6 @@ const SHELL_ASSETS = [
   '/js/sound.js',
   '/js/fx-webgl.js',
   '/js/welcome-slot.js',
-  '/js/games-ui.js',
   '/js/app.js',
   '/manifest.json',
   '/icons/favicon.png',

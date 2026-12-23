@@ -55,20 +55,27 @@ test('health & catalog endpoints respond ok', async () => {
   assert.equal(h.data.status, 'ok');
   assert.equal(h.data.service, 'orbia-casino');
 
-  const g = await req('/api/games');
-  assert.equal(g.status, 200);
-  assert.equal(g.data.games.length, 5);
-
   const sl = await req('/api/slots');
   assert.equal(sl.status, 200);
   assert.equal(sl.data.slots.length, 12);
 
-  // Regression: player-facing shell/manifest must NOT expose payment gateway names
+  // Removed legacy Originals endpoints must return 404
+  assert.equal((await req('/api/games')).status, 404);
+  assert.equal((await req('/api/games/dice/roll', { method: 'POST', body: {} })).status, 404);
+  assert.equal((await req('/api/games/crash/start', { method: 'POST', body: {} })).status, 404);
+
+  // Regression: player-facing shell/manifest/SPA must NOT expose gateway names OR removed Orbia Originals
   const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
   const manifestJson = fs.readFileSync(path.join(__dirname, '..', 'public', 'manifest.json'), 'utf8');
+  const appJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
   for (const forbidden of [/pixgo/i, /stripe/i, /fallback/i]) {
     assert.doesNotMatch(indexHtml, forbidden);
     assert.doesNotMatch(manifestJson, forbidden);
+  }
+  for (const removed of [/Originais Orbia/i, /Orbia Crash/i, /Orbia Mines/i, /Orbia Dice/i, /Orbia Plinko/i, /Roleta Europeia/i]) {
+    assert.doesNotMatch(indexHtml, removed);
+    assert.doesNotMatch(manifestJson, removed);
+    assert.doesNotMatch(appJs, removed);
   }
 
   const html = await fetch(`${baseUrl}/`);
@@ -247,70 +254,6 @@ test('auth, bonus, multi-currency wallet, PIXGO/Stripe sandbox & idempotency', a
   assert.equal(admBlocked.status, 403);
 });
 
-test('all 6 provably fair games run and verify deterministically', async () => {
-  const login = await req('/api/auth/login', {
-    method: 'POST',
-    body: { username: 'demo', password: 'demo123' },
-  });
-  assert.equal(login.status, 200);
-  const token = login.data.token;
-
-  // Slots
-  const slot = await req('/api/games/slots/spin', { method: 'POST', token, body: { stake: 5, currency: 'BRL' } });
-  assert.equal(slot.status, 200);
-  assert.equal(slot.data.grid.length, 9);
-
-  // Dice
-  const dice = await req('/api/games/dice/roll', { method: 'POST', token, body: { stake: 2, currency: 'BRL', target: 50, condition: 'under' } });
-  assert.equal(dice.status, 200);
-  assert.ok(dice.data.roll >= 0 && dice.data.roll < 100);
-
-  // Plinko
-  const plinko = await req('/api/games/plinko/drop', { method: 'POST', token, body: { stake: 2, currency: 'BRL', rows: 12, risk: 'medium' } });
-  assert.equal(plinko.status, 200);
-  assert.equal(plinko.data.path.length, 12);
-
-  // Roulette
-  const roul = await req('/api/games/roulette/spin', { method: 'POST', token, body: { stake: 2, currency: 'BRL', betType: 'red' } });
-  assert.equal(roul.status, 200);
-  assert.ok(roul.data.number >= 0 && roul.data.number <= 36);
-
-  // Mines start -> reveal or bust
-  const ms = await req('/api/games/mines/start', { method: 'POST', token, body: { stake: 2, currency: 'BRL', minesCount: 3 } });
-  assert.equal(ms.status, 200);
-  const mr = await req('/api/games/mines/reveal', { method: 'POST', token, body: { sessionId: ms.data.sessionId, tile: 0 } });
-  assert.equal(mr.status, 200);
-  if (mr.data.status === 'active') {
-    const mc = await req('/api/games/mines/cashout', { method: 'POST', token, body: { sessionId: ms.data.sessionId } });
-    assert.equal(mc.status, 200);
-    assert.equal(mc.data.status, 'cashed_out');
-  }
-
-  // Crash start -> cashout/status
-  const cs = await req('/api/games/crash/start', { method: 'POST', token, body: { stake: 2, currency: 'BRL', autoCashout: 2.0 } });
-  assert.equal(cs.status, 200);
-  const co = await req('/api/games/crash/cashout', { method: 'POST', token, body: { sessionId: cs.data.sessionId } });
-  assert.equal(co.status, 200);
-  assert.ok(['cashed_out', 'lost'].includes(co.data.status));
-
-  // Rotate fairness seed and verify deterministic dice roll
-  const rot = await req('/api/fairness/rotate', { method: 'POST', token, body: {} });
-  assert.equal(rot.status, 200);
-  assert.ok(rot.data.revealed.serverSeed);
-  const vf = await req('/api/fairness/verify', {
-    method: 'POST',
-    body: {
-      gameType: 'dice',
-      serverSeed: rot.data.revealed.serverSeed,
-      clientSeed: rot.data.revealed.clientSeed,
-      nonce: dice.data.fairness.nonce,
-      params: { target: 50, condition: 'under' },
-    },
-  });
-  assert.equal(vf.status, 200);
-  assert.equal(vf.data.result.roll, dice.data.roll);
-});
-
 test('withdraw and admin reject refunds balance', async () => {
   const adminLogin = await req('/api/auth/login', { method: 'POST', body: { username: 'admin', password: 'admin123' } });
   assert.equal(adminLogin.status, 200);
@@ -446,17 +389,45 @@ test('v4: simplified register, welcomeReward, pkg_50 bonus + rollover, official 
   assert.equal(st.data.status, 'completed');
   assert.equal(st.data.balances.BRL, 160);
 
-  // Rollover incremented by 100 * 5 = 500 -> total 550; placing a 5 BRL bet decrements to 545
+  // Rollover incremented by 100 * 5 = 500 -> total 550; placing a 5 BRL slot spin decrements to 545
   const preBetProf = await req('/api/profile', { token });
   assert.equal(preBetProf.data.user.bonusWageringRemaining, 550);
-  const dice = await req('/api/games/dice/roll', {
-    method: 'POST',
-    token,
-    body: { stake: 5, currency: 'BRL', target: 50, condition: 'under' },
+  registerMockEngine('house-of-ra', {
+    playRound(rng) {
+      const sample = rng.next();
+      return { baseSpin: { grid: [], totalWin: sample > 2 ? 1 : 0 }, totalWin: 0 };
+    },
   });
-  assert.equal(dice.status, 200);
-  const postBetProf = await req('/api/profile', { token });
-  assert.equal(postBetProf.data.user.bonusWageringRemaining, 545);
+  try {
+    const sp = await req('/api/game/spin', {
+      method: 'POST',
+      token,
+      body: { game: 'house-of-ra', key: 'v4-rollover-spin-001', betCents: 500, play: { type: 'base' } },
+    });
+    assert.equal(sp.status, 200);
+    const postBetProf = await req('/api/profile', { token });
+    assert.equal(postBetProf.data.user.bonusWageringRemaining, 545);
+
+    // Rotate fairness seed and verify deterministic studio slot verification
+    const rot = await req('/api/fairness/rotate', { method: 'POST', token, body: {} });
+    assert.equal(rot.status, 200);
+    assert.ok(rot.data.revealed.serverSeed);
+    const vf = await req('/api/fairness/verify', {
+      method: 'POST',
+      body: {
+        gameType: 'house-of-ra',
+        serverSeed: rot.data.revealed.serverSeed,
+        clientSeed: rot.data.revealed.clientSeed,
+        nonce: 1,
+      },
+    });
+    assert.equal(vf.status, 200);
+    assert.equal(vf.data.gameType, 'house-of-ra');
+    assert.equal(vf.data.rngSample.length, 12);
+    assert.equal(vf.data.result.totalWin, 0);
+  } finally {
+    registerMockEngine('house-of-ra', null);
+  }
 
   // 5) Password reset flow (Resend dry-run)
   const forgot = await req('/api/auth/forgot-password', {

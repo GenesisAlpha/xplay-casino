@@ -1,110 +1,11 @@
 /* ============================================================================
-   Orbia Casino v3 — Studio Slots & Provably Fair Originals SPA
+   Orbia Casino v4 — Studio Slots Premium SPA
    ============================================================================ */
 (function () {
   'use strict';
 
   const TOKEN_KEY = 'orbia_token';
   const CURR_KEY = 'orbia_currency';
-
-  // Crisp inline SVG covers for the 5 Orbia Originals (no giant emojis!)
-  const ORIGINAL_SVGS = {
-    crash: `
-      <svg viewBox="0 0 320 240" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <defs>
-          <linearGradient id="ocbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1e1305"/><stop offset="100%" stop-color="#090d16"/></linearGradient>
-          <linearGradient id="ocln" x1="0" y1="1" x2="1" y2="0"><stop offset="0%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#fde68a"/></linearGradient>
-        </defs>
-        <rect width="320" height="240" fill="url(#ocbg)"/>
-        <g stroke="rgba(255,255,255,0.06)" stroke-width="1">
-          <line x1="0" y1="60" x2="320" y2="60"/><line x1="0" y1="120" x2="320" y2="120"/><line x1="0" y1="180" x2="320" y2="180"/>
-          <line x1="80" y1="0" x2="80" y2="240"/><line x1="160" y1="0" x2="160" y2="240"/><line x1="240" y1="0" x2="240" y2="240"/>
-        </g>
-        <path d="M24 202 Q130 190 205 128 T282 42 L282 202 Z" fill="rgba(245,184,46,0.16)"/>
-        <path d="M24 202 Q130 190 205 128 T282 42" fill="none" stroke="url(#ocln)" stroke-width="6" stroke-linecap="round"/>
-        <circle cx="282" cy="42" r="10" fill="#ffd363"/>
-        <circle cx="282" cy="42" r="20" fill="rgba(255,211,99,0.22)"/>
-        <text x="28" y="64" fill="#ffd363" font-family="JetBrains Mono,monospace" font-weight="800" font-size="30">14.2×</text>
-      </svg>`,
-    mines: `
-      <svg viewBox="0 0 320 240" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <defs>
-          <linearGradient id="ombg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#05261c"/><stop offset="100%" stop-color="#090d16"/></linearGradient>
-          <linearGradient id="omgem" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#6ee7b7"/><stop offset="100%" stop-color="#059669"/></linearGradient>
-        </defs>
-        <rect width="320" height="240" fill="url(#ombg)"/>
-        <g transform="translate(82,42)">
-          <rect x="0" y="0" width="46" height="46" rx="10" fill="#132232" stroke="rgba(255,255,255,0.12)"/>
-          <rect x="55" y="0" width="46" height="46" rx="10" fill="#093326" stroke="#10b981"/>
-          <polygon points="78,9 92,23 78,37 64,23" fill="url(#omgem)"/>
-          <rect x="110" y="0" width="46" height="46" rx="10" fill="#132232" stroke="rgba(255,255,255,0.12)"/>
-          <rect x="0" y="55" width="46" height="46" rx="10" fill="#093326" stroke="#10b981"/>
-          <polygon points="23,64 37,78 23,92 9,78" fill="url(#omgem)"/>
-          <rect x="55" y="55" width="46" height="46" rx="10" fill="#2d0f16" stroke="#ef4444"/>
-          <circle cx="78" cy="78" r="11" fill="#ef4444"/><line x1="78" y1="62" x2="84" y2="57" stroke="#fde68a" stroke-width="3" stroke-linecap="round"/>
-          <rect x="110" y="55" width="46" height="46" rx="10" fill="#093326" stroke="#10b981"/>
-          <polygon points="133,64 147,78 133,92 119,78" fill="url(#omgem)"/>
-          <rect x="0" y="110" width="46" height="46" rx="10" fill="#132232" stroke="rgba(255,255,255,0.12)"/>
-          <rect x="55" y="110" width="46" height="46" rx="10" fill="#132232" stroke="rgba(255,255,255,0.12)"/>
-          <rect x="110" y="110" width="46" height="46" rx="10" fill="#093326" stroke="#10b981"/>
-          <polygon points="133,119 147,133 133,147 119,133" fill="url(#omgem)"/>
-        </g>
-      </svg>`,
-    dice: `
-      <svg viewBox="0 0 320 240" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <defs>
-          <linearGradient id="odbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#07223a"/><stop offset="100%" stop-color="#090d16"/></linearGradient>
-        </defs>
-        <rect width="320" height="240" fill="url(#odbg)"/>
-        <rect x="34" y="148" width="252" height="18" rx="9" fill="#162235" stroke="rgba(255,255,255,0.12)"/>
-        <rect x="34" y="148" width="154" height="18" rx="9" fill="#38bdf8"/>
-        <rect x="186" y="136" width="6" height="42" rx="3" fill="#ffd363"/>
-        <g transform="translate(118,46) rotate(-12 42 42)">
-          <rect width="84" height="84" rx="18" fill="#0f2d48" stroke="#38bdf8" stroke-width="3"/>
-          <circle cx="24" cy="24" r="6" fill="#e0f2fe"/><circle cx="60" cy="24" r="6" fill="#e0f2fe"/>
-          <circle cx="42" cy="42" r="6" fill="#ffd363"/>
-          <circle cx="24" cy="60" r="6" fill="#e0f2fe"/><circle cx="60" cy="60" r="6" fill="#e0f2fe"/>
-        </g>
-        <text x="208" y="102" fill="#7dd3fc" font-family="JetBrains Mono,monospace" font-weight="800" font-size="22">98%</text>
-      </svg>`,
-    plinko: `
-      <svg viewBox="0 0 320 240" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <defs>
-          <linearGradient id="opbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1e103c"/><stop offset="100%" stop-color="#090d16"/></linearGradient>
-        </defs>
-        <rect width="320" height="240" fill="url(#opbg)"/>
-        <g fill="rgba(255,255,255,0.72)">
-          <circle cx="160" cy="40" r="4"/>
-          <circle cx="140" cy="68" r="4"/><circle cx="180" cy="68" r="4"/>
-          <circle cx="120" cy="96" r="4"/><circle cx="160" cy="96" r="4"/><circle cx="200" cy="96" r="4"/>
-          <circle cx="100" cy="124" r="4"/><circle cx="140" cy="124" r="4"/><circle cx="180" cy="124" r="4"/><circle cx="220" cy="124" r="4"/>
-          <circle cx="80" cy="152" r="4"/><circle cx="120" cy="152" r="4"/><circle cx="160" cy="152" r="4"/><circle cx="200" cy="152" r="4"/><circle cx="240" cy="152" r="4"/>
-        </g>
-        <path d="M160 22 L150 60 L170 88 L190 116 L210 144" fill="none" stroke="rgba(245,184,46,0.45)" stroke-width="2" stroke-dasharray="4 4"/>
-        <circle cx="192" cy="112" r="9" fill="#ffd363"/>
-        <g transform="translate(56,184)">
-          <rect x="0" y="0" width="26" height="22" rx="5" fill="#ef4444"/><rect x="30" y="0" width="26" height="22" rx="5" fill="#f59e0b"/>
-          <rect x="60" y="0" width="26" height="22" rx="5" fill="#fbbf24"/><rect x="90" y="0" width="26" height="22" rx="5" fill="#94a3b8"/>
-          <rect x="120" y="0" width="26" height="22" rx="5" fill="#fbbf24"/><rect x="150" y="0" width="26" height="22" rx="5" fill="#f59e0b"/>
-          <rect x="180" y="0" width="26" height="22" rx="5" fill="#ef4444"/>
-        </g>
-      </svg>`,
-    roulette: `
-      <svg viewBox="0 0 320 240" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-        <defs>
-          <linearGradient id="orbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#330b20"/><stop offset="100%" stop-color="#090d16"/></linearGradient>
-        </defs>
-        <rect width="320" height="240" fill="url(#orbg)"/>
-        <circle cx="160" cy="130" r="66" fill="#0d111b" stroke="#f5b82e" stroke-width="5"/>
-        <g stroke-width="14" fill="none">
-          <circle cx="160" cy="130" r="51" stroke="#ef4444" stroke-dasharray="18 18"/>
-          <circle cx="160" cy="130" r="51" stroke="#111827" stroke-dasharray="18 18" stroke-dashoffset="18"/>
-          <circle cx="160" cy="130" r="51" stroke="#10b981" stroke-dasharray="13 330" stroke-dashoffset="5"/>
-        </g>
-        <circle cx="160" cy="130" r="32" fill="#090d16" stroke="#f5b82e" stroke-width="2"/>
-        <text x="160" y="138" text-anchor="middle" fill="#ffd363" font-family="JetBrains Mono,monospace" font-weight="800" font-size="22">36×</text>
-      </svg>`,
-  };
 
   const state = {
     token: localStorage.getItem(TOKEN_KEY) || null,
@@ -113,9 +14,7 @@
     vip: null,
     currency: localStorage.getItem(CURR_KEY) || 'BRL',
     slots: [],
-    originals: [],
     packages: [],
-    plinkoTables: null,
     searchQuery: '',
     feedTimer: null,
     balSyncTimer: null,
@@ -269,25 +168,6 @@
     } catch (_) {}
   }
 
-  function gameCtx() {
-    return {
-      esc,
-      api,
-      toast,
-      fmtMoney,
-      plinkoTables: state.plinkoTables,
-      currency: () => state.currency,
-      balance: (c) => state.balances[c || state.currency] || 0,
-      setBalance: (c, v) => { state.balances[c || state.currency] = v; syncHeader(); },
-      refreshBalance,
-      isLoggedIn: () => Boolean(state.token && state.user),
-      requireAuth: () => {
-        if (!state.token) { openAuthModal('register'); toast('Crie sua conta grátis ou entre para jogar!'); return false; }
-        return true;
-      },
-    };
-  }
-
   // ── Modals ───────────────────────────────────────────────────────────────
   function openModal(id) {
     const m = document.getElementById(id);
@@ -367,7 +247,6 @@
   }
 
   async function renderRoute() {
-    window.OrbiaGamesUI.cleanup();
     stopPayTimers();
     if (state.feedTimer) { clearInterval(state.feedTimer); state.feedTimer = null; }
     if (state.balSyncTimer) { clearInterval(state.balSyncTimer); state.balSyncTimer = null; }
@@ -383,10 +262,8 @@
     if (route === '/login') { navigate('/'); openAuthModal('login'); return; }
     if (route === '/register') { navigate('/'); openAuthModal('register'); return; }
     if (route === '/') return renderLobby(root);
-    if (route === '/slots') return renderSlotsPage(root);
+    if (route === '/slots' || route === '/originais' || route.startsWith('/jogo/')) return renderSlotsPage(root);
     if (route.startsWith('/slot/')) return renderSlotTheater(root, route.replace('/slot/', ''), params.get('mode'));
-    if (route === '/originais') return renderOriginalsPage(root);
-    if (route.startsWith('/jogo/')) return renderGamePage(root, route.replace('/jogo/', ''));
     if (route === '/carteira') return renderWalletPage(root);
     if (route === '/historico') return renderHistoryPage(root);
     if (route === '/fairness') return renderFairnessPage(root);
@@ -417,24 +294,6 @@
           </div>
         </div>
       </article>`;
-  }
-
-  function originalCardHtml(g) {
-    const svg = ORIGINAL_SVGS[g.id] || ORIGINAL_SVGS.crash;
-    return `
-      <a class="orig-card" href="#/jogo/${esc(g.id)}">
-        <div class="orig-art">
-          <span class="badge badge-emerald">${esc(g.badge)}</span>
-          ${svg}
-        </div>
-        <div class="orig-body">
-          <h3 class="orig-title">${esc(g.name)}</h3>
-          <div class="orig-sub">
-            <span>RTP ${esc(g.rtp)}</span>
-            <span class="mono text-gold">${esc(g.maxMultiplier)}</span>
-          </div>
-        </div>
-      </a>`;
   }
 
   function bindDemoLinks(container) {
@@ -519,7 +378,7 @@
             </div>
             <div class="hero-trust">
               <span>✓ 12 Slots PixiJS HD</span>
-              <span>✓ 5 Originais Provably Fair</span>
+              <span>✓ Provably Fair Auditável</span>
               <span>✓ Crédito em segundos</span>
             </div>
           </div>
@@ -539,7 +398,7 @@
           <canvas class="hero-lightfall" id="heroLightfall" aria-hidden="true"></canvas>
           <div class="hero-lights" aria-hidden="true">${bulbs}</div>
           <div>
-            <span class="badge badge-gold"><span class="pulse-dot"></span> Especial de Fim de Ano · 17 Jogos</span>
+            <span class="badge badge-gold"><span class="pulse-dot"></span> Especial de Fim de Ano · 12 Slots HD</span>
             <h1>Gire grátis e <span class="shiny-text">dobre sua sorte</span> agora.</h1>
             <p>Jogue aqui mesmo antes de criar conta e desbloqueie <strong>+10 Créditos Bônus</strong>. Cadastro ultrarrápido em 10 segundos.</p>
             <div class="hero-jackpot-pill">
@@ -588,14 +447,6 @@
         </div>
       </div>
       <div class="slot-catalog-grid" id="lobbySlotsGrid"></div>
-
-      <div class="section-head">
-        <h2>Originais Orbia <span class="muted" style="font-size:0.9rem;font-weight:600;">(${state.originals.length})</span></h2>
-        <a href="#/fairness" class="text-gold" style="font-size:0.84rem;font-weight:700;">Verificar Provably Fair →</a>
-      </div>
-      <div class="originals-grid" id="lobbyOriginalsGrid">
-        ${state.originals.map(originalCardHtml).join('')}
-      </div>
 
       <div class="section-head">
         <h2>Apostas ao Vivo</h2>
@@ -800,34 +651,6 @@
     if (mode === 'real' && state.token) {
       state.balSyncTimer = setInterval(refreshBalance, 3000);
     }
-  }
-
-  // ── View: Originals Catalog Page ─────────────────────────────────────────
-  function renderOriginalsPage(root) {
-    root.innerHTML = `
-      <div class="section-head" style="margin-top:0;">
-        <div>
-          <h1 style="margin:0;font-size:1.55rem;">Originais Orbia</h1>
-          <p class="muted" style="margin:4px 0 0;font-size:0.86rem;">5 jogos instantâneos com algoritmo Provably Fair (HMAC-SHA256).</p>
-        </div>
-        <a href="#/fairness" class="btn btn-ghost btn-sm">🛡️ Verificar Seeds</a>
-      </div>
-      <div class="originals-grid">${state.originals.map(originalCardHtml).join('')}</div>`;
-  }
-
-  // ── View: Original Game Play Page ────────────────────────────────────────
-  function renderGamePage(root, gameId) {
-    const valid = state.originals.some((g) => g.id === gameId);
-    const id = valid ? gameId : 'crash';
-    root.innerHTML = `
-      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <a href="#/" class="btn btn-ghost btn-sm">← Lobby</a>
-        <div class="chip-row">
-          ${state.originals.map((g) => `<a href="#/jogo/${esc(g.id)}" class="chip ${g.id === id ? 'active' : ''}">${esc(g.name)}</a>`).join('')}
-        </div>
-      </div>
-      <div id="gameMount"></div>`;
-    window.OrbiaGamesUI.mount(id, $('#gameMount'), gameCtx());
   }
 
   // ── Payment Panel (clean labels, Credit Packages, CPF mask & auto-poll) ──
@@ -1267,13 +1090,9 @@
         <div class="card">
           <h3 style="margin:0 0 12px;">Verificador Independente</h3>
           <form id="verifyForm" class="field" style="gap:10px;">
-            <div class="field"><label>Jogo</label>
+            <div class="field"><label>Slot</label>
               <select id="vfGame" class="select">
-                <option value="crash">Orbia Crash</option>
-                <option value="mines">Orbia Mines (3 minas)</option>
-                <option value="dice">Orbia Dice</option>
-                <option value="plinko">Orbia Plinko</option>
-                <option value="roulette">Roleta Europeia</option>
+                ${state.slots.map((s) => `<option value="${esc(s.slug)}">${esc(s.name)}</option>`).join('')}
               </select>
             </div>
             <div class="field"><label>Server Seed (revelada)</label><input id="vfServer" class="input mono" required placeholder="hex 64 chars"></div>
@@ -1724,20 +1543,16 @@
       body.scrollTop = body.scrollHeight;
     });
 
-    // Load catalogs & packages in parallel
+    // Load slots & packages in parallel
     try {
-      const [slotsRes, gamesRes, pkgRes] = await Promise.all([
+      const [slotsRes, pkgRes] = await Promise.all([
         api('/api/slots', { auth: false }),
-        api('/api/games', { auth: false }),
         api(`/api/payments/packages?currency=${state.currency}`, { auth: false }).catch(() => ({ packages: FALLBACK_PACKAGES })),
       ]);
       state.slots = slotsRes.slots || [];
-      state.originals = gamesRes.games || [];
       state.packages = pkgRes.packages || FALLBACK_PACKAGES;
-      state.plinkoTables = gamesRes.plinkoTables || null;
     } catch (_) {
       state.slots = [];
-      state.originals = [];
       state.packages = FALLBACK_PACKAGES;
     }
 

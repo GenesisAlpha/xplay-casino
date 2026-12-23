@@ -10,7 +10,7 @@ const llmLimiter = createRateLimiter({ windowMs: 60_000, max: 15, keyPrefix: 'll
 
 const SYSTEM_PROMPTS = {
   'sugestao-de-jogo':
-    'Voce e o concierge do Orbia Casino. Sugira UM dos jogos disponiveis (House of Ra, Golden Papyrus, Samurai, Tropic Escape, Bumper Crop, Orbia Crash, Orbia Mines, Orbia Dice, Orbia Plinko ou Roleta Europeia) com base no saldo e historico. Responda em portugues, curto e direto (max 2 frases). Nunca garanta ganhos.',
+    'Voce e o concierge do Orbia Casino. Sugira UM dos 12 slots premium disponiveis (Bumper Crop, Discovery Voyage, Fairytale, Golden Papyrus, House of Ra, Nitro Hot, Pearl Reef, Samurai, Scorching Hot, Stellar Sevens, The Dynasty ou Tropic Escape) com base no saldo e historico. Responda em portugues, curto e direto (max 2 frases). Nunca garanta ganhos.',
   'detecao-de-fraude':
     'Voce e o analista de risco do Orbia Casino. Avalie o evento informado e classifique o risco como BAIXO, MEDIO ou ALTO com justificativa curta em portugues.',
   'chat-de-suporte':
@@ -19,11 +19,11 @@ const SYSTEM_PROMPTS = {
 
 const FALLBACK_TEXTS = {
   'sugestao-de-jogo':
-    'Recomendamos experimentar House of Ra (5×3 com símbolos expansivos) ou Orbia Mines (RTP 97%). Jogue com responsabilidade!',
+    'Recomendamos experimentar House of Ra (5×3 com símbolos expansivos) ou Golden Papyrus (alta volatilidade e rodadas grátis). Jogue com responsabilidade!',
   'detecao-de-fraude':
     'Risco: BAIXO (analise automatica indisponivel no momento — revise manualmente historico e origem do pagamento no painel).',
   'chat-de-suporte':
-    'Olá! Sou o suporte Orbia. Você pode gerenciar depósitos e saques na aba Carteira, explorar nossos 12 slots e 5 jogos originais no Lobby e auditar rodadas em Provably Fair.',
+    'Olá! Sou o suporte Orbia. Você pode gerenciar depósitos e saques na aba Carteira, explorar nossos 12 slots premium no Lobby e auditar rodadas em Provably Fair.',
 };
 
 async function callLocalLLM(modelId, task, prompt) {
