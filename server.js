@@ -83,6 +83,7 @@ function serializeUserResponse(user) {
       cpfMasked: user.cpf ? maskCpf(user.cpf) : null,
       referralCode: user.referral_code || null,
       role: user.role,
+      isGuest: Boolean(user.is_guest),
       preferredCurrency: config.normalizeCurrency(user.preferred_currency, 'BRL'),
       vipXp: Number(user.vip_xp || 0),
       welcomeBonusClaimed: Boolean(user.welcome_bonus_claimed),
@@ -137,6 +138,115 @@ function generateUsernameFromEmail(db, email) {
   return `orbia${Date.now().toString(36).slice(-6)}`;
 }
 
+const QUICK_USERNAME_PREFIXES = ['Tigre', 'Fortuna', 'Orbia', 'Estrela', 'Ouro', 'Raio', 'Fenix', 'Lux', 'Sol', 'Vegas'];
+
+function generateQuickUsername(db) {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const prefix = QUICK_USERNAME_PREFIXES[Math.floor(Math.random() * QUICK_USERNAME_PREFIXES.length)];
+    const suffix = Math.floor(1000 + Math.random() * 9000);
+    const candidate = `${prefix}${suffix}`;
+    const exists = db.prepare('SELECT id FROM users WHERE lower(username) = lower(?)').get(candidate);
+    if (!exists) return candidate;
+  }
+  return `Orbia${Date.now().toString(36).slice(-5)}`;
+}
+
+function createUserWithWelcomeBonus({
+  db,
+  username,
+  email,
+  pwHash,
+  preferredCurrency,
+  welcomeReward,
+  rawRef,
+  signupIpHash,
+  isGuest = false,
+}) {
+  // Resolve optional referrer (block same-IP self-referral farming)
+  let referredById = null;
+  if (rawRef && /^XP[A-Z0-9]{4,10}$/.test(rawRef)) {
+    const refUser = db.prepare('SELECT id, signup_ip_hash FROM users WHERE upper(referral_code) = ?').get(rawRef);
+    if (refUser && (!refUser.signup_ip_hash || refUser.signup_ip_hash !== signupIpHash)) {
+      referredById = refUser.id;
+    }
+  }
+
+  let welcomeBonusUnits = 0;
+  let bonusBlockedByIp = false;
+
+  const created = withTransaction((txDb) => {
+    const now = config.nowISO();
+    const myRefCode = generateReferralCode(txDb);
+
+    let grantBonus = false;
+    if (welcomeReward) {
+      const ipClaim = txDb
+        .prepare(
+          `SELECT bc.id FROM bonus_claims bc
+           JOIN users u ON u.id = bc.user_id
+           WHERE u.signup_ip_hash = ? AND bc.bonus_code IN ('FIRST_VISIT_20','WELCOME20')
+           LIMIT 1`
+        )
+        .get(signupIpHash);
+      if (ipClaim) {
+        bonusBlockedByIp = true;
+      } else {
+        grantBonus = true;
+      }
+    }
+
+    const insert = txDb
+      .prepare(
+        `INSERT INTO users (username, email, password_hash, role, preferred_currency, vip_xp, welcome_bonus_claimed, referral_code, referred_by, signup_ip_hash, is_guest, status, created_at)
+         VALUES (?, ?, ?, 'user', ?, 0, ?, ?, ?, ?, ?, 'active', ?)`
+      )
+      .run(
+        username,
+        email,
+        pwHash,
+        preferredCurrency,
+        grantBonus ? 1 : 0,
+        myRefCode,
+        referredById,
+        signupIpHash,
+        isGuest ? 1 : 0,
+        now
+      );
+    const userId = Number(insert.lastInsertRowid);
+
+    if (grantBonus) {
+      const limits = config.CURRENCY_CONFIG[preferredCurrency];
+      const bonusCents = limits.welcomeBonusCents; // R$ 20,00 BRL / € 5,00 EUR
+      const rolloverMult = limits.welcomeRolloverMultiplier || 25;
+      welcomeBonusUnits = config.centsToUnits(bonusCents);
+      txDb
+        .prepare(
+          'INSERT INTO bonus_claims (user_id, bonus_code, currency, amount_cents, created_at) VALUES (?, ?, ?, ?, ?)'
+        )
+        .run(userId, 'FIRST_VISIT_20', preferredCurrency, bonusCents, now);
+      recordTransaction(
+        userId,
+        {
+          currency: preferredCurrency,
+          type: 'bonus',
+          amountCents: bonusCents,
+          balanceAfterCents: bonusCents,
+          reference: `first-visit-20-${userId}`,
+          description: `Bônus de Boas-Vindas (${limits.symbol} ${welcomeBonusUnits.toFixed(2).replace('.', ',')})`,
+        },
+        txDb
+      );
+      txDb
+        .prepare('UPDATE users SET bonus_wagering_remaining_cents = bonus_wagering_remaining_cents + ? WHERE id = ?')
+        .run(bonusCents * rolloverMult, userId);
+    }
+
+    return txDb.prepare('SELECT * FROM users WHERE id = ?').get(userId);
+  }, db);
+
+  return { created, welcomeBonusUnits, bonusBlockedByIp };
+}
+
 app.post('/api/auth/register', authLimiter, async (req, res) => {
   try {
     const rawUsername = String(req.body?.username || '').trim();
@@ -172,77 +282,18 @@ app.post('/api/auth/register', authLimiter, async (req, res) => {
       }
     }
 
-    // Resolve optional referrer (block same-IP self-referral farming)
-    let referredById = null;
-    if (rawRef && /^XP[A-Z0-9]{4,10}$/.test(rawRef)) {
-      const refUser = db.prepare('SELECT id, signup_ip_hash FROM users WHERE upper(referral_code) = ?').get(rawRef);
-      if (refUser && (!refUser.signup_ip_hash || refUser.signup_ip_hash !== signupIpHash)) {
-        referredById = refUser.id;
-      }
-    }
-
     const username = rawUsername || generateUsernameFromEmail(db, email);
     const pwHash = await hashPassword(password);
-    let welcomeBonusUnits = 0;
-    let bonusBlockedByIp = false;
-
-    const created = withTransaction((txDb) => {
-      const now = config.nowISO();
-      const myRefCode = generateReferralCode(txDb);
-
-      let grantBonus = false;
-      if (welcomeReward) {
-        const ipClaim = txDb
-          .prepare(
-            `SELECT bc.id FROM bonus_claims bc
-             JOIN users u ON u.id = bc.user_id
-             WHERE u.signup_ip_hash = ? AND bc.bonus_code IN ('FIRST_VISIT_20','WELCOME20')
-             LIMIT 1`
-          )
-          .get(signupIpHash);
-        if (ipClaim) {
-          bonusBlockedByIp = true;
-        } else {
-          grantBonus = true;
-        }
-      }
-
-      const insert = txDb
-        .prepare(
-          `INSERT INTO users (username, email, password_hash, role, preferred_currency, vip_xp, welcome_bonus_claimed, referral_code, referred_by, signup_ip_hash, status, created_at)
-           VALUES (?, ?, ?, 'user', ?, 0, ?, ?, ?, ?, 'active', ?)`
-        )
-        .run(username, email, pwHash, preferredCurrency, grantBonus ? 1 : 0, myRefCode, referredById, signupIpHash, now);
-      const userId = Number(insert.lastInsertRowid);
-
-      if (grantBonus) {
-        const limits = config.CURRENCY_CONFIG[preferredCurrency];
-        const bonusCents = limits.welcomeBonusCents; // R$ 20,00 BRL / € 5,00 EUR
-        const rolloverMult = limits.welcomeRolloverMultiplier || 25;
-        welcomeBonusUnits = config.centsToUnits(bonusCents);
-        txDb
-          .prepare(
-            'INSERT INTO bonus_claims (user_id, bonus_code, currency, amount_cents, created_at) VALUES (?, ?, ?, ?, ?)'
-          )
-          .run(userId, 'FIRST_VISIT_20', preferredCurrency, bonusCents, now);
-        recordTransaction(
-          userId,
-          {
-            currency: preferredCurrency,
-            type: 'bonus',
-            amountCents: bonusCents,
-            balanceAfterCents: bonusCents,
-            reference: `first-visit-20-${userId}`,
-            description: `Bônus de Boas-Vindas (${limits.symbol} ${welcomeBonusUnits.toFixed(2).replace('.', ',')})`,
-          },
-          txDb
-        );
-        txDb
-          .prepare('UPDATE users SET bonus_wagering_remaining_cents = bonus_wagering_remaining_cents + ? WHERE id = ?')
-          .run(bonusCents * rolloverMult, userId);
-      }
-
-      return txDb.prepare('SELECT * FROM users WHERE id = ?').get(userId);
+    const { created, welcomeBonusUnits, bonusBlockedByIp } = createUserWithWelcomeBonus({
+      db,
+      username,
+      email,
+      pwHash,
+      preferredCurrency,
+      welcomeReward,
+      rawRef,
+      signupIpHash,
+      isGuest: false,
     });
 
     const token = signJwt({ sub: created.id, username: created.username, role: created.role });
@@ -262,6 +313,120 @@ app.post('/api/auth/register', authLimiter, async (req, res) => {
     }
     console.error('[auth/register]', err);
     res.status(500).json({ error: 'erro_interno', message: 'Erro ao criar conta.' });
+  }
+});
+
+app.post('/api/auth/quick-start', authLimiter, async (req, res) => {
+  try {
+    const preferredCurrency = config.normalizeCurrency(req.body?.preferredCurrency, 'BRL');
+    const welcomeReward = req.body?.welcomeReward === undefined ? true : Boolean(req.body.welcomeReward);
+    const rawRef = String(req.body?.referralCode || '').trim().toUpperCase();
+    const signupIpHash = crypto.createHash('sha256').update(String(req.ip || '')).digest('hex');
+
+    const db = getDb();
+    const username = generateQuickUsername(db);
+    const email = `quick.${crypto.randomBytes(6).toString('hex')}@guest.orbia.local`;
+    const pwHash = await hashPassword(crypto.randomBytes(24).toString('hex'));
+
+    const { created, welcomeBonusUnits, bonusBlockedByIp } = createUserWithWelcomeBonus({
+      db,
+      username,
+      email,
+      pwHash,
+      preferredCurrency,
+      welcomeReward,
+      rawRef,
+      signupIpHash,
+      isGuest: true,
+    });
+
+    const token = signJwt({ sub: created.id, username: created.username, role: created.role });
+    setSessionCookie(res, token);
+
+    res.status(201).json({
+      token,
+      welcomeBonusCredited: welcomeBonusUnits,
+      bonusBlockedByIp,
+      ...serializeUserResponse(created),
+    });
+  } catch (err) {
+    console.error('[auth/quick-start]', err);
+    res.status(500).json({ error: 'erro_interno', message: 'Erro ao iniciar conta rápida.' });
+  }
+});
+
+app.post('/api/auth/link-account', authenticate, async (req, res) => {
+  try {
+    const db = getDb();
+    const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+    if (!user) {
+      return res.status(404).json({ error: 'usuario_nao_encontrado', message: 'Usuário não encontrado.' });
+    }
+    if (!user.is_guest) {
+      return res.status(400).json({ error: 'conta_ja_vinculada', message: 'Esta conta já possui e-mail e senha vinculados.' });
+    }
+
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const password = String(req.body?.password || '');
+    const rawUsername = req.body?.username !== undefined ? String(req.body.username).trim() : '';
+
+    if (!EMAIL_RE.test(email)) {
+      return res.status(400).json({ error: 'email_invalido', message: 'Informe um e-mail válido.' });
+    }
+    if (password.length < 6 || password.length > 128) {
+      return res.status(400).json({ error: 'senha_fraca', message: 'A senha deve ter pelo menos 6 caracteres.' });
+    }
+    if (rawUsername && !USERNAME_RE.test(rawUsername)) {
+      return res.status(400).json({
+        error: 'usuario_invalido',
+        message: 'Usuário deve ter entre 3 e 32 caracteres (letras, números, ponto, hífen ou _).',
+      });
+    }
+
+    const existingEmail = db.prepare('SELECT id FROM users WHERE lower(email) = lower(?) AND id != ?').get(email, req.user.id);
+    if (existingEmail) {
+      return res.status(409).json({ error: 'usuario_existente', message: 'Este e-mail já está cadastrado.' });
+    }
+    if (rawUsername) {
+      const existingUser = db
+        .prepare('SELECT id FROM users WHERE lower(username) = lower(?) AND id != ?')
+        .get(rawUsername, req.user.id);
+      if (existingUser) {
+        return res.status(409).json({ error: 'usuario_existente', message: 'Este nome de usuário já está em uso.' });
+      }
+    }
+
+    const pwHash = await hashPassword(password);
+    const nextUsername = rawUsername || user.username;
+    db.prepare('UPDATE users SET email = ?, password_hash = ?, username = ?, is_guest = 0 WHERE id = ?').run(
+      email,
+      pwHash,
+      nextUsername,
+      req.user.id
+    );
+
+    const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
+    const token = signJwt({ sub: updated.id, username: updated.username, role: updated.role });
+    setSessionCookie(res, token);
+
+    const curr = config.normalizeCurrency(updated.preferred_currency, 'BRL');
+    const sym = config.CURRENCY_CONFIG[curr].symbol;
+    const bonusUnits = updated.welcome_bonus_claimed
+      ? config.centsToUnits(config.CURRENCY_CONFIG[curr].welcomeBonusCents)
+      : 0;
+    sendWelcomeEmail({
+      to: updated.email,
+      username: updated.username,
+      bonusAmountLabel: bonusUnits > 0 ? `+${sym} ${bonusUnits.toFixed(2).replace('.', ',')}` : null,
+    }).catch(() => {});
+
+    res.json({ ok: true, token, ...serializeUserResponse(updated) });
+  } catch (err) {
+    if (err.message && /UNIQUE/i.test(err.message)) {
+      return res.status(409).json({ error: 'usuario_existente', message: 'Usuário ou e-mail já cadastrado.' });
+    }
+    console.error('[auth/link-account]', err);
+    res.status(500).json({ error: 'erro_interno', message: 'Erro ao vincular conta.' });
   }
 });
 

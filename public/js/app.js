@@ -23,6 +23,8 @@
     payCountdownTimer: null,
     lightfallHandle: null,
     snowHandle: null,
+    carouselHandle: null,
+    wheelHandle: null,
     pendingPackageId: null,
   };
 
@@ -126,6 +128,51 @@
     if (redirect) {
       toast('Você saiu da sua conta.');
       navigate('/');
+    }
+  }
+
+  let quickStartBusy = false;
+  async function quickStartAccount() {
+    if (quickStartBusy) return;
+    if (state.token && state.user) {
+      closeModal('authModal');
+      return;
+    }
+    quickStartBusy = true;
+    const welcomeReward = Boolean(window.OrbiaWelcomeSlot?.isUnlocked());
+    const referralCode = localStorage.getItem(REF_KEY) || undefined;
+    try {
+      const res = await api('/api/auth/quick-start', {
+        method: 'POST',
+        auth: false,
+        body: {
+          preferredCurrency: state.currency,
+          welcomeReward,
+          referralCode,
+        },
+      });
+      saveSession(res.token, res);
+      closeModal('authModal');
+      const credited = Number(res.welcomeBonusCredited || 0);
+      if (credited > 0) {
+        window.OrbiaSound?.win();
+        window.OrbiaFX?.celebrateWin(document.body);
+        toast(`Conta liberada! +${fmtMoney(credited, state.currency)} creditados na hora!`, 'ok');
+      } else {
+        window.OrbiaSound?.win();
+        toast(`Bem-vindo, ${res.user?.username || 'Jogador'}! Conta pronta para jogar.`, 'ok');
+      }
+      renderRoute();
+      if (state.pendingPackageId) {
+        const pkgId = state.pendingPackageId;
+        state.pendingPackageId = null;
+        setTimeout(() => openDepositModal(pkgId), 280);
+      }
+    } catch (err) {
+      toast(err.message || 'Não foi possível entrar em 1 clique.', 'err');
+      openAuthModal('register');
+    } finally {
+      quickStartBusy = false;
     }
   }
 
@@ -259,6 +306,8 @@
     if (state.feedTimer) { clearInterval(state.feedTimer); state.feedTimer = null; }
     if (state.balSyncTimer) { clearInterval(state.balSyncTimer); state.balSyncTimer = null; }
     if (state.lightfallHandle) { state.lightfallHandle.destroy(); state.lightfallHandle = null; }
+    if (state.carouselHandle) { state.carouselHandle.destroy(); state.carouselHandle = null; }
+    if (state.wheelHandle) { state.wheelHandle.destroy(); state.wheelHandle = null; }
 
     const raw = getRoute();
     const route = raw.split('?')[0];
@@ -289,7 +338,6 @@
       <article class="slot-card">
         <a class="slot-card-art" href="#/slot/${esc(s.slug)}">
           <span class="badge badge-gold">${esc(s.badge)}</span>
-          <span class="game-rtp">${esc(s.rtp)}</span>
           <img src="${esc(s.tile)}" alt="${esc(s.name)}" loading="lazy" decoding="async">
           <div class="slot-card-overlay">
             <span class="btn btn-gold btn-sm w-full">Jogar agora</span>
@@ -358,8 +406,7 @@
             </div>
             <div class="pkg-pay">Coloque ${sym} ${Number(p.paid).toLocaleString('pt-BR')}</div>
             <div class="pkg-get">Receba ${Number(p.total).toLocaleString('pt-BR')} Créditos</div>
-            <div class="pkg-bonus">+${Number(p.bonus).toLocaleString('pt-BR')} Créditos de bônus</div>
-            <div class="pkg-rollover">Rollover bônus: ${esc(p.rolloverMultiplier || 30)}×</div>
+            <div class="pkg-bonus">+${Number(p.bonus).toLocaleString('pt-BR')} Créditos de bônus · PIX instantâneo</div>
             <div class="pkg-cta">
               <span class="btn ${p.popular ? 'btn-gold' : p.vip ? 'btn-danger' : 'btn-emerald'} btn-sm w-full">Ativar ${esc(p.multiplier)} Agora</span>
             </div>
@@ -420,10 +467,11 @@
               <span class="badge badge-emerald">AO VIVO</span>
             </div>
             <div class="flex flex-wrap gap-2">
-              <button type="button" class="btn btn-gold btn-lg" id="heroAuthBtn">Criar conta grátis</button>
-              <a href="#/slot/house-of-ra?mode=demo" class="btn btn-ghost btn-lg">Ver slots HD →</a>
+              <button type="button" class="btn btn-gold btn-lg cta-pulse" id="heroQuickStartBtn">⚡ Jogar em 1 Clique (+20 Créditos)</button>
+              <a href="#/slot/house-of-ra?mode=demo" class="btn btn-ghost btn-lg">Testar Demo →</a>
             </div>
             <div class="hero-trust">
+              <span>✓ Sem cadastro obrigatório</span>
               <span>✓ 1 Crédito = ${state.currency === 'EUR' ? '€ 1,00' : 'R$ 1,00'}</span>
               <span>✓ Bônus até 4×</span>
               <span>✓ Provably Fair</span>
@@ -438,6 +486,15 @@
     root.innerHTML = `
       ${heroHtml}
 
+      ${isLogged && state.user?.isGuest ? `
+      <div class="guest-protect-banner mt-3">
+        <div>
+          <strong style="color:var(--gold-bright);font-size:0.9rem;">🛡️ Proteja sua conta e seus créditos</strong>
+          <div class="muted" style="font-size:0.78rem;">Você entrou em 1 clique. Vincule um e-mail e senha no Perfil para nunca perder seu saldo.</div>
+        </div>
+        <a href="#/perfil" class="btn btn-gold btn-sm">Proteger Conta →</a>
+      </div>` : ''}
+
       ${isLogged ? `
       <div class="kpi-grid mt-4">
         <div class="kpi-card"><div class="kpi-label">Saldo ${esc(state.currency)}</div><div class="kpi-val text-gold">${fmtMoney(state.balances[state.currency] || 0)}</div></div>
@@ -445,6 +502,14 @@
         <div class="kpi-card"><div class="kpi-label">Total de vitórias</div><div class="kpi-val text-emerald" id="kpiWins">—</div></div>
         <div class="kpi-card"><div class="kpi-label">Nível VIP</div><div class="kpi-val text-blue">${esc(state.vip?.name || 'Bronze')}</div></div>
       </div>` : ''}
+
+      <div class="section-head">
+        <div>
+          <h2>Vitrine 3D · 12 Slots Estúdio <span class="muted" style="font-size:0.86rem;font-weight:600;">· Arraste e clique para jogar</span></h2>
+        </div>
+        <a href="#/slots" class="btn btn-ghost btn-sm">Ver todos (12) →</a>
+      </div>
+      <div id="lobbyCarouselMount"></div>
 
       ${packagesSectionHtml()}
 
@@ -547,13 +612,33 @@
     const wsMount = $('#welcomeSlotMount');
     if (wsMount && window.OrbiaWelcomeSlot) {
       window.OrbiaWelcomeSlot.mount(wsMount, {
+        onQuickStart: () => quickStartAccount(),
         onOpenRegister: () => openAuthModal('register'),
         onDemoHouseOfRa: () => navigate('/slot/house-of-ra?mode=demo'),
       });
     }
 
-    const heroAuthBtn = $('#heroAuthBtn');
-    if (heroAuthBtn) heroAuthBtn.addEventListener('click', () => openAuthModal('register'));
+    const carouselMount = $('#lobbyCarouselMount');
+    if (carouselMount && window.OrbiaCircularCarousel && state.slots.length) {
+      state.carouselHandle = window.OrbiaCircularCarousel.mount(carouselMount, {
+        items: state.slots.map((s) => ({
+          src: s.tile,
+          title: s.name,
+          subtitle: `${s.layout} · ${s.lines} linhas · Máx. ${s.maxWin}`,
+          badge: s.badge,
+          slug: s.slug,
+        })),
+        preset: 'cylinder',
+        intro: 'spin',
+        captions: true,
+        onItemClick: (item) => {
+          if (item?.slug) navigate(`/slot/${item.slug}`);
+        },
+      });
+    }
+
+    const heroQuickBtn = $('#heroQuickStartBtn');
+    if (heroQuickBtn) heroQuickBtn.addEventListener('click', () => quickStartAccount());
     const heroDepBtn = $('#heroOpenDeposit');
     if (heroDepBtn) heroDepBtn.addEventListener('click', () => openDepositModal());
 
@@ -667,7 +752,7 @@
             <a href="#/" class="btn btn-ghost btn-sm">← Lobby</a>
             <div>
               <strong style="font-size:0.98rem;">${esc(slot.name)}</strong>
-              <span class="muted" style="font-size:0.75rem;margin-left:8px;">${esc(slot.layout)} · ${esc(slot.lines)} linhas · RTP ${esc(slot.rtp)}</span>
+              <span class="muted" style="font-size:0.75rem;margin-left:8px;">${esc(slot.layout)} · ${esc(slot.lines)} linhas · Máx. ${esc(slot.maxWin)}</span>
             </div>
           </div>
           <div class="flex items-center gap-2">
@@ -719,47 +804,46 @@
     }
   }
 
-  // ── View: Daily Wheel (#/roleta) — Roleta 3D Imersiva ──
+  // ── View: Daily Wheel (#/roleta) — Roleta 3D HD Canvas ──
   async function renderWheelPage(root) {
     if (!state.token) {
-      root.innerHTML = `<div class="card text-center"><div class="wheel-disc-3d" style="width:200px;height:200px;border-width:4px;"><div class="wheel-hub-3d" style="width:48px;height:48px;font-size:0.9rem;">X</div></div><h2 style="margin:16px 0 8px;">🎡 Roleta Diária Grátis</h2><p class="muted" style="margin:4px 0 0;font-size:0.86rem;">Crie sua conta grátis para girar todos os dias e ganhar Créditos em bônus!</p><button class="btn btn-gold" id="whAuthBtn">Criar conta grátis</button></div></div>`;
-      $('#whAuthBtn').addEventListener('click', () => openAuthModal('register'));
+      root.innerHTML = `
+        <div class="card text-center">
+          <div id="wheelGuestPreview"></div>
+          <h2 style="margin:12px 0 8px;">🎡 Roleta Diária Grátis</h2>
+          <p class="muted" style="margin:0 auto 16px;max-width:440px;font-size:0.86rem;">Entre em 1 clique agora mesmo para girar todos os dias e ganhar Créditos em bônus!</p>
+          <div class="flex flex-wrap justify-center gap-2">
+            <button type="button" class="btn btn-gold btn-lg cta-pulse" id="whQuickBtn">⚡ Entrar em 1 Clique e Girar</button>
+            <button type="button" class="btn btn-ghost btn-lg" id="whAuthBtn">Entrar com E-mail</button>
+          </div>
+        </div>`;
+      const prevEl = $('#wheelGuestPreview');
+      if (prevEl && window.OrbiaWheel3D) {
+        state.wheelHandle = window.OrbiaWheel3D.mount(prevEl, { canSpin: false });
+      }
+      $('#whQuickBtn')?.addEventListener('click', () => quickStartAccount());
+      $('#whAuthBtn')?.addEventListener('click', () => openAuthModal('login'));
       return;
     }
+
     const status = await api('/api/growth/wheel/status');
     const segs = status.segments || [];
-    const sliceDeg = 360 / Math.max(segs.length, 1);
-
-    // Construir conic-gradient para a roda 3D
-    const gradient = segs.map((s, i) => `${s.color} ${(i * sliceDeg).toFixed(1)}deg ${((i + 1) * sliceDeg).toFixed(1)}deg`).join(',');
-
-    // Labels posicionados ao redor da roda
-    const labels = segs.map((s, i) => {
-      const ang = i * sliceDeg + sliceDeg / 2 - 90;
-      return `<span class="wheel-label-3d" style="transform:rotate(${ang}deg) translate(52px, -8px);">${esc(s.label)}</span>`;
-    }).join('');
 
     root.innerHTML = `
       <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div>
           <h1 style="margin:0;font-size:1.5rem;">🎡 Roleta Diária Grátis</h1>
-          <p class="muted" style="margin:4px 0 0;font-size:0.86rem;">1 giro grátis a cada 24h · Prêmios creditados como bônus.</p>
+          <p class="muted" style="margin:4px 0 0;font-size:0.86rem;">1 giro grátis a cada 24h · Prêmios creditados na hora.</p>
         </div>
         <span class="badge ${status.canSpin ? 'badge-emerald' : 'badge-gold'}">${status.canSpin ? 'Giro disponível!' : 'Aguardando 24h'}</span>
       </div>
       <div class="two-col">
         <div class="card text-center">
-          <div class="wheel-3d-wrap">
-            <div class="wheel-pointer-3d" aria-hidden="true"></div>
-            <div class="wheel-disc-3d" id="wheelDisc3d" style="background:conic-gradient(${gradient});">
-              ${labels}
-              <div class="wheel-hub-3d">X</div>
-            </div>
-            <button type="button" class="btn ${status.canSpin ? 'btn-gold cta-pulse' : 'btn-ghost'} btn-lg w-full" style="max-width:300px;" id="btnSpinWheel3d" ${status.canSpin ? '' : 'disabled'}>
-              ${status.canSpin ? 'Girar Agora (Grátis)' : 'Próximo giro em breve'}
-            </button>
-            <div class="muted mono" id="wheelCountdown3d" style="font-size:0.82rem;"></div>
-          </div>
+          <div id="wheel3dMount"></div>
+          <button type="button" class="btn ${status.canSpin ? 'btn-gold cta-pulse' : 'btn-ghost'} btn-lg w-full mt-2" style="max-width:320px;" id="btnSpinWheel3d" ${status.canSpin ? '' : 'disabled'}>
+            ${status.canSpin ? 'Girar Agora (Grátis)' : 'Próximo giro em breve'}
+          </button>
+          <div class="muted mono mt-2" id="wheelCountdown3d" style="font-size:0.82rem;"></div>
         </div>
         <div class="card">
           <h3 style="margin:0 0 12px;">Seus últimos giros</h3>
@@ -792,16 +876,15 @@
     }
 
     const spinBtn = $('#btnSpinWheel3d');
-    spinBtn?.addEventListener('click', async () => {
-      spinBtn.disabled = true;
+    let spinning = false;
+    async function triggerWheelSpin() {
+      if (spinning || !status.canSpin) return;
+      spinning = true;
+      if (spinBtn) spinBtn.disabled = true;
+      state.wheelHandle?.setCanSpin(false);
       try {
         const res = await api('/api/growth/wheel/spin', { method: 'POST', body: {} });
-        const disc = $('#wheelDisc3d');
-        const idx = segs.findIndex((s) => s.id === res.segmentId);
-        const targetDeg = 1800 + (360 - ((idx >= 0 ? idx : 0) * sliceDeg + sliceDeg / 2));
-        window.OrbiaSound?.spin();
-        disc.style.transform = `rotate(${targetDeg}deg)`;
-        setTimeout(() => {
+        const finish = () => {
           if (res.balances) state.balances = res.balances;
           syncHeader();
           if (res.amount > 0) {
@@ -812,12 +895,29 @@
             toast('Tente novamente amanhã!', 'info');
           }
           renderWheelPage(root);
-        }, 4200);
+        };
+        if (state.wheelHandle) {
+          state.wheelHandle.spinToSegment(res.segmentId, finish);
+        } else {
+          finish();
+        }
       } catch (err) {
-        spinBtn.disabled = false;
+        spinning = false;
+        if (spinBtn) spinBtn.disabled = false;
+        state.wheelHandle?.setCanSpin(Boolean(status.canSpin));
         toast(err.message, 'err');
       }
-    });
+    }
+
+    const wheelMount = $('#wheel3dMount');
+    if (wheelMount && window.OrbiaWheel3D) {
+      state.wheelHandle = window.OrbiaWheel3D.mount(wheelMount, {
+        segments: segs,
+        canSpin: Boolean(status.canSpin),
+        onSpin: triggerWheelSpin,
+      });
+    }
+    spinBtn?.addEventListener('click', triggerWheelSpin);
   }
 
   // ── View: Affiliates / Indique e Ganhe (#/afiliados) ─────────────────────
@@ -858,7 +958,7 @@
       <div class="card mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
           <strong>Resgatar comissões para carteira BRL</strong>
-          <div class="muted" style="font-size:0.78rem;">Resgate mínimo: ${fmtMoney(st.minClaim, 'BRL')} (rollover 1×).</div>
+          <div class="muted" style="font-size:0.78rem;">Disponível para resgate imediato na sua carteira BRL a partir de ${fmtMoney(st.minClaim, 'BRL')}.</div>
         </div>
         <button type="button" class="btn ${canClaim ? 'btn-emerald' : 'btn-ghost'}" id="btnClaimAff" ${canClaim ? '' : 'disabled'}>
           Resgatar ${fmtMoney(st.availableCommission, 'BRL')}
@@ -941,7 +1041,7 @@
           </div>
 
           <div class="field">
-            <label for="depAmount">Ou informe outro valor (${esc(state.currency)}) — sem bônus, rollover 1×</label>
+            <label for="depAmount">Ou informe outro valor (${esc(state.currency)})</label>
             <input id="depAmount" class="input mono" type="number" step="1" min="${data.minDeposit}" max="${data.maxDeposit}" value="${pkgs.find((p) => p.id === chosenPkgId)?.paid || 100}">
             ${state.currency === 'BRL'
               ? `<div class="quick-bets">
@@ -1240,14 +1340,8 @@
       if (t === 'deposit') return mountPaymentPanel(tabBody, { compact: false });
       const u = state.user || {};
       const minWd = state.currency === 'EUR' ? Number(u.minWithdrawEUR || 25) : Number(u.minWithdrawBRL || 100);
-      const realDep = state.currency === 'EUR' ? Number(u.realDepositedEUR || 0) : Number(u.realDepositedBRL || 0);
-      const rollRem = Number(u.bonusWageringRemaining || 0);
 
       tabBody.innerHTML = `
-        <div class="eligibility-bar">
-          <div class="elig-item">1º Depósito real<strong class="${realDep > 0 ? 'text-emerald' : 'text-danger'}">${realDep > 0 ? 'OK' : 'Pendente'}</strong></div>
-          <div class="elig-item">Rollover restante<strong class="${rollRem === 0 ? 'text-emerald' : 'text-gold'}">${rollRem === 0 ? 'Liberado' : fmtMoney(rollRem, state.currency)}</strong></div>
-        </div>
         <form id="withdrawForm" class="field" style="gap:11px;">
           <div class="kyc-grid">
             <div class="field">
@@ -1260,7 +1354,7 @@
             </div>
             <div class="field">
               <label for="wdAmount">Valor (${esc(state.currency)})</label>
-              <input id="wdAmount" class="input mono" type="number" step="1" min="${minWd}" value="${minWd}" required>
+              <input id="wdAmount" class="input mono" type="number" step="1" min="1" value="${minWd}" required>
             </div>
           </div>
           <div class="kyc-grid">
@@ -1493,9 +1587,6 @@
           </div>
         </div>
         <div class="progress"><div style="width:${v.progressPct}%;"></div></div>
-        ${Number(state.user?.bonusWageringRemaining || 0) > 0
-          ? `<div class="muted mt-2" style="font-size:0.78rem;">Rollover de bônus restante: <strong class="mono text-gold">${fmtMoney(state.user.bonusWageringRemaining, state.currency)}</strong></div>`
-          : ''}
       </div>
 
       <div class="two-col">
@@ -1543,18 +1634,41 @@
 
     root.innerHTML = `
       <h1 style="margin:0 0 18px;font-size:1.5rem;">Meu Perfil</h1>
+      ${u.isGuest ? `
+      <div class="card guest-protect-card mb-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <div>
+            <span class="badge badge-gold">Conta 1 Clique</span>
+            <h3 style="margin:8px 0 2px;">🛡️ Proteja sua conta</h3>
+            <p class="muted" style="margin:0;font-size:0.84rem;">Vincule um e-mail e uma senha para acessar seu saldo e ganhos em qualquer dispositivo.</p>
+          </div>
+        </div>
+        <form id="linkAccountForm" class="kyc-grid mt-2" style="align-items:end;">
+          <div class="field">
+            <label for="linkEmail">Seu E-mail</label>
+            <input id="linkEmail" class="input" type="email" placeholder="voce@email.com" autocomplete="email" required>
+          </div>
+          <div class="field">
+            <label for="linkPass">Criar Senha</label>
+            <input id="linkPass" class="input" type="password" placeholder="Mínimo 6 caracteres" autocomplete="new-password" required minlength="6">
+          </div>
+          <div style="grid-column:1/-1;">
+            <button type="submit" class="btn btn-emerald w-full" id="btnLinkAccount">Vincular E-mail e Proteger Conta</button>
+          </div>
+        </form>
+      </div>` : ''}
       <div class="two-col">
         <div class="card">
           <div class="flex items-center gap-3 mb-3">
             <div class="user-avatar" style="width:52px;height:52px;font-size:1.3rem;">${esc(u.username.slice(0, 1).toUpperCase())}</div>
             <div>
               <h3 style="margin:0;">${esc(u.username)}</h3>
-              <div class="muted" style="font-size:0.82rem;">${esc(u.email)} · <span class="badge badge-gold">${esc(u.role)}</span></div>
+              <div class="muted" style="font-size:0.82rem;">${esc(u.email || 'Conta instantânea')} · <span class="badge badge-gold">${esc(u.role)}</span></div>
             </div>
           </div>
           <form id="profileForm" class="field" style="gap:12px;">
             <div class="field"><label for="pfUser">Usuário</label><input id="pfUser" class="input" value="${esc(u.username)}" required></div>
-            <div class="field"><label for="pfEmail">E-mail</label><input id="pfEmail" class="input" type="email" value="${esc(u.email)}" required></div>
+            ${u.isGuest ? '' : `<div class="field"><label for="pfEmail">E-mail</label><input id="pfEmail" class="input" type="email" value="${esc(u.email)}" required></div>`}
             <div class="field"><label for="pfCurr">Moeda preferida</label>
               <select id="pfCurr" class="select">
                 <option value="BRL" ${u.preferredCurrency === 'BRL' ? 'selected' : ''}>BRL (R$)</option>
@@ -1576,12 +1690,37 @@
         </div>
       </div>`;
 
+    $('#linkAccountForm')?.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const btn = $('#btnLinkAccount');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await api('/api/auth/link-account', {
+          method: 'POST',
+          body: {
+            email: $('#linkEmail').value.trim(),
+            password: $('#linkPass').value,
+          },
+        });
+        saveSession(res.token || state.token, res);
+        window.OrbiaSound?.win();
+        toast('Conta protegida com sucesso!', 'ok');
+        renderProfilePage(root);
+      } catch (err) {
+        if (btn) btn.disabled = false;
+        toast(err.message, 'err');
+      }
+    });
+
     $('#profileForm').addEventListener('submit', async (ev) => {
       ev.preventDefault();
       try {
+        const body = { username: $('#pfUser').value.trim(), preferredCurrency: $('#pfCurr').value };
+        const pfEmail = $('#pfEmail');
+        if (pfEmail) body.email = pfEmail.value.trim();
         const res = await api('/api/profile', {
           method: 'PUT',
-          body: { username: $('#pfUser').value.trim(), email: $('#pfEmail').value.trim(), preferredCurrency: $('#pfCurr').value },
+          body,
         });
         saveSession(res.token, res);
         toast('Perfil atualizado!', 'ok');
@@ -1755,6 +1894,8 @@
     });
 
     // Global events
+    $('#btnQuickStartTop')?.addEventListener('click', () => quickStartAccount());
+    $('#btnQuickStartModal')?.addEventListener('click', () => quickStartAccount());
     $('#btnOpenLogin').addEventListener('click', () => openAuthModal('login'));
     $('#btnOpenRegister').addEventListener('click', () => openAuthModal('register'));
     $('#btnTopDeposit').addEventListener('click', () => openDepositModal());
@@ -1948,6 +2089,13 @@
 
     window.addEventListener('hashchange', renderRoute);
     renderRoute();
+
+    window.OrbiaPopups?.init({
+      getState: () => state,
+      onQuickJoin: () => quickStartAccount(),
+      onOpenDeposit: (pkgId) => openDepositModal(pkgId),
+      onNavigateSlot: (slug) => navigate(`/slot/${slug}`),
+    });
   }
 
   

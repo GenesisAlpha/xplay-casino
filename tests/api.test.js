@@ -454,6 +454,81 @@ test('v5: house-safe R$ 20 bonus, IP guard, pkg_50 30x rollover, KYC withdraw es
   assert.equal(relogin.status, 200);
 });
 
+test('v7: quick-start guest auth, link-account, and clean bonus descriptions', async () => {
+  const db = getDb();
+  // Clear prior test IP hashes so quick-start simulates a fresh IP for the R$ 20 bonus
+  db.prepare("UPDATE users SET signup_ip_hash = 'other-ip-v7' WHERE signup_ip_hash IS NOT NULL").run();
+
+  // 1) Quick-start without email/password -> R$ 20 bonus credited + valid session cookie
+  const qsResp = await fetch(`${baseUrl}/api/auth/quick-start`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ preferredCurrency: 'BRL', welcomeReward: true }),
+  });
+  assert.equal(qsResp.status, 201);
+  const setCookie = qsResp.headers.get('set-cookie') || '';
+  assert.match(setCookie, /orbia_session=/);
+  const cookiePair = setCookie.split(';')[0];
+  const qs = await qsResp.json();
+  assert.ok(qs.token);
+  assert.equal(qs.welcomeBonusCredited, 20);
+  assert.equal(qs.bonusBlockedByIp, false);
+  assert.equal(qs.balances.BRL, 20);
+  assert.equal(qs.user.isGuest, true);
+  assert.match(qs.user.email, /^quick\.[a-f0-9]+@guest\.orbia\.local$/);
+  assert.equal(qs.user.bonusWageringRemaining, 500);
+
+  // Verify cookie authenticates /api/profile
+  const profCookie = await req('/api/profile', { headers: { Cookie: cookiePair } });
+  assert.equal(profCookie.status, 200);
+  assert.equal(profCookie.data.user.id, qs.user.id);
+  assert.equal(profCookie.data.user.isGuest, true);
+
+  // Verify /api/bonuses descriptions omit explicit rollover and minimum strings
+  const bonusesResp = await req('/api/bonuses?currency=BRL', { token: qs.token });
+  assert.equal(bonusesResp.status, 200);
+  for (const b of bonusesResp.data.bonuses) {
+    assert.doesNotMatch(b.description, /rollover/i);
+    assert.doesNotMatch(b.description, /mín\./i);
+  }
+
+  // 2) Link-account upgrades guest to full user with real email/password
+  const linkResp = await req('/api/auth/link-account', {
+    method: 'POST',
+    token: qs.token,
+    body: {
+      email: 'linked.v7@xplay.test',
+      password: 'linkedPassword123',
+      username: 'jogadorv7',
+    },
+  });
+  assert.equal(linkResp.status, 200);
+  assert.equal(linkResp.data.ok, true);
+  assert.ok(linkResp.data.token);
+  assert.equal(linkResp.data.user.isGuest, false);
+  assert.equal(linkResp.data.user.email, 'linked.v7@xplay.test');
+  assert.equal(linkResp.data.user.username, 'jogadorv7');
+  assert.equal(linkResp.data.balances.BRL, 20);
+
+  // Re-linking an already linked account is rejected (400)
+  const relink = await req('/api/auth/link-account', {
+    method: 'POST',
+    token: linkResp.data.token,
+    body: { email: 'another@xplay.test', password: 'password123' },
+  });
+  assert.equal(relink.status, 400);
+
+  // 3) Login with newly linked email & password succeeds
+  const login = await req('/api/auth/login', {
+    method: 'POST',
+    body: { email: 'linked.v7@xplay.test', password: 'linkedPassword123' },
+  });
+  assert.equal(login.status, 200);
+  assert.equal(login.data.user.id, qs.user.id);
+  assert.equal(login.data.user.isGuest, false);
+  assert.equal(login.data.balances.BRL, 20);
+});
+
 test('backup-sqlite.js creates verified snapshot', () => {
   const bkDir = path.join(tmpDir, 'bks');
   const out = execFileSync(process.execPath, [path.join(__dirname, '..', 'backup-sqlite.js'), dbFile, bkDir], {

@@ -89,8 +89,9 @@
           </div>
 
           <div class="flex items-center gap-2" id="authButtons">
+            <button type="button" class="btn btn-gold btn-sm cta-pulse" id="btnQuickStartTop">Jogar em 1 Clique</button>
             <button type="button" class="btn btn-ghost btn-sm" id="btnOpenLogin">Entrar</button>
-            <button type="button" class="btn btn-gold btn-sm" id="btnOpenRegister">Criar Conta</button>
+            <button type="button" class="btn btn-emerald btn-sm hide-xs" id="btnOpenRegister">Criar Conta</button>
           </div>
 
           <button type="button" class="user-chip hidden" id="userChip" aria-label="Perfil do usuário">
@@ -153,11 +154,12 @@
       <div class="text-center mb-3">
         <div class="brand-mark" style="margin:0 auto 10px;width:44px;height:44px;font-size:1.3rem;">X</div>
         <h2 id="authModalTitle" style="margin:0;font-size:1.3rem;font-weight:800;">Bem-vindo ao XPlay Orbia</h2>
-        <p class="muted mt-1" style="margin:4px 0 0;font-size:0.84rem;">Cadastro em 10 segundos · 1 Crédito = R$ 1,00</p>
+        <p class="muted mt-1" style="margin:4px 0 0;font-size:0.84rem;">1 Crédito = R$ 1,00 · Liberação imediata</p>
       </div>
+      <button type="button" class="btn btn-gold btn-lg w-full mb-3 cta-pulse" id="btnQuickStartModal">⚡ Entrar em 1 Clique (Sem E-mail)</button>
       <div class="modal-tabs" id="authTabs">
-        <button type="button" class="modal-tab active" data-auth-tab="login">Entrar</button>
-        <button type="button" class="modal-tab" data-auth-tab="register">Criar Conta</button>
+        <button type="button" class="modal-tab active" data-auth-tab="login">Entrar com E-mail</button>
+        <button type="button" class="modal-tab" data-auth-tab="register">Criar com E-mail</button>
       </div>
 
       <form id="loginForm" class="field" style="gap:12px;">
@@ -179,7 +181,7 @@
       <form id="registerForm" class="field hidden" style="gap:12px;">
         <div id="regWelcomeBanner" class="bonus-banner hidden">
           <strong>🎁 +20 Créditos Bônus Desbloqueados (R$ 20,00)!</strong>
-          <span>Crie sua conta abaixo para creditar na hora · Rollover 25× · Saque mín. R$ 100 após 1º depósito.</span>
+          <span>Créditos liberados na hora para jogar nos 12 slots HD.</span>
         </div>
         <div id="regRefBanner" class="bonus-banner hidden" style="border-color:rgba(245,184,46,0.45);background:rgba(245,184,46,0.12);">
           <strong style="color:#fde68a;">🤝 Convite VIP aplicado!</strong>
@@ -234,6 +236,9 @@
   <script src="/js/sound.js"></script>
   <script src="/js/fx-webgl.js"></script>
   <script src="/js/welcome-slot.js"></script>
+  <script src="/js/circular-carousel.js"></script>
+  <script src="/js/wheel-3d.js"></script>
+  <script src="/js/popups.js"></script>
   <script src="/js/app.js"></script>
 </body>
 </html>

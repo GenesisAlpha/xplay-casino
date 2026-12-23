@@ -68,21 +68,21 @@
       grid: ['coin', 'jade', 'ruby', 'ingot', 'ingot', 'ingot', 'tiger', 'coin', 'jade'],
       winRow: 1,
       prizeTitle: '+20 CRÉDITOS BÔNUS DESBLOQUEADOS!',
-      prizeSub: 'R$ 20,00 grátis · Rollover 25× · Saque mín. R$ 100 após 1º depósito',
+      prizeSub: 'R$ 20,00 grátis liberados na hora · Entre em 1 clique e comece a jogar!',
       unlocks: true,
     },
     {
       grid: ['ruby', 'coin', 'jade', 'tiger', 'tiger', 'tiger', 'ingot', 'ruby', 'coin'],
       winRow: 1,
       prizeTitle: 'GIRO DO TIGRE! 2× NA 1ª RECARGA LIBERADO',
-      prizeSub: 'Coloque 10 e receba 20 · ou 50 e receba 150 Créditos',
+      prizeSub: 'Coloque 10 e receba 20 · ou 50 e receba 150 Créditos na hora',
       unlocks: true,
     },
     {
       grid: ['coin', 'coin', 'coin', 'jade', 'tiger', 'ruby', 'ingot', 'jade', 'ingot'],
       winRow: 0,
       prizeTitle: 'VITÓRIA IMPERIAL! +20 CRÉDITOS GARANTIDOS',
-      prizeSub: 'Disponível agora no seu primeiro cadastro',
+      prizeSub: 'Clique abaixo para entrar sem burocracia e usar seus créditos agora',
       unlocks: true,
     },
   ];
@@ -92,13 +92,17 @@
     return `<div class="wslot-cell ${isWin ? 'win' : ''} ${spinning ? 'spin' : ''}" data-sym="${symKey}">${s.svg}</div>`;
   }
 
-  function mount(container, { onOpenRegister, onDemoHouseOfRa } = {}) {
+  function mount(container, { onOpenRegister, onQuickStart, onDemoHouseOfRa } = {}) {
     if (!container) return;
 
     let spinsLeft = 3;
     let roundIdx = 0;
     let spinning = false;
     let unlocked = localStorage.getItem(UNLOCK_KEY) === '1';
+    const claimHandler = () => {
+      if (typeof onQuickStart === 'function') return onQuickStart();
+      if (typeof onOpenRegister === 'function') return onOpenRegister();
+    };
 
     container.innerHTML = `
       <div class="star-border wslot-frame">
@@ -123,14 +127,14 @@
           <div class="wslot-result ${unlocked ? 'unlocked' : ''}" id="wsResult">
             ${unlocked
               ? `<strong>🎁 +20 Créditos Bônus já estão esperando por você!</strong>
-                 <span>Crie sua conta com e-mail e senha para liberar R$ 20,00 na carteira.</span>`
+                 <span>Entre em 1 clique para liberar R$ 20,00 na sua carteira agora.</span>`
               : `<strong>Teste grátis sem cadastro!</strong>
-                 <span>Gire agora e desbloqueie R$ 20 em créditos bônus.</span>`}
+                 <span>Gire agora e desbloqueie R$ 20 em créditos bônus na hora.</span>`}
           </div>
 
           <div class="wslot-actions">
             ${unlocked
-              ? `<button type="button" class="btn btn-emerald btn-lg w-full cta-pulse" id="wsClaimBtn">Resgatar meus 20 Créditos Grátis</button>`
+              ? `<button type="button" class="btn btn-emerald btn-lg w-full cta-pulse" id="wsClaimBtn">⚡ Entrar em 1 Clique e Resgatar +20 Créditos</button>`
               : `<button type="button" class="btn btn-gold btn-lg w-full cta-pulse" id="wsSpinBtn">🎰 Girar Grátis Agora</button>`}
             ${unlocked
               ? `<button type="button" class="btn btn-ghost btn-sm w-full" id="wsSpinBtn">Girar novamente (${spinsLeft} restantes)</button>`
@@ -150,7 +154,7 @@
       const sBtn = container.querySelector('#wsSpinBtn');
       const cBtn = container.querySelector('#wsClaimBtn');
       if (sBtn) sBtn.addEventListener('click', runSpin);
-      if (cBtn) cBtn.addEventListener('click', () => onOpenRegister && onOpenRegister());
+      if (cBtn) cBtn.addEventListener('click', claimHandler);
     }
 
     if (demoBtn) demoBtn.addEventListener('click', () => onDemoHouseOfRa && onDemoHouseOfRa());
@@ -223,7 +227,7 @@
 
       const actionsEl = container.querySelector('.wslot-actions');
       actionsEl.innerHTML = `
-        <button type="button" class="btn btn-emerald btn-lg w-full cta-pulse" id="wsClaimBtn">Resgatar meus 20 Créditos Grátis (10s)</button>
+        <button type="button" class="btn btn-emerald btn-lg w-full cta-pulse" id="wsClaimBtn">⚡ Entrar em 1 Clique e Resgatar +20 Créditos</button>
         ${spinsLeft > 0
           ? `<button type="button" class="btn btn-ghost btn-sm w-full" id="wsSpinBtn">Girar novamente (${spinsLeft} restantes)</button>`
           : `<button type="button" class="btn btn-ghost btn-sm w-full" id="wsSpinBtn">Girar por diversão</button>`}

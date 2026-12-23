@@ -266,6 +266,7 @@ function initSchema(db) {
   addColumnIfMissing(db, 'users', 'referred_by', 'INTEGER');
   addColumnIfMissing(db, 'users', 'signup_ip_hash', 'TEXT');
   addColumnIfMissing(db, 'users', 'last_wheel_spin_at', 'TEXT');
+  addColumnIfMissing(db, 'users', 'is_guest', 'INTEGER NOT NULL DEFAULT 0');
 
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_referral_code ON users(referral_code) WHERE referral_code IS NOT NULL');
   db.exec('CREATE INDEX IF NOT EXISTS idx_users_referred_by ON users(referred_by)');
@@ -306,6 +307,7 @@ function initSchema(db) {
   db.prepare("INSERT OR IGNORE INTO schema_migrations(name) VALUES ('orbia-v3-slot-rgs')").run();
   db.prepare("INSERT OR IGNORE INTO schema_migrations(name) VALUES ('orbia-v4-credits-pixgo-resend')").run();
   db.prepare("INSERT OR IGNORE INTO schema_migrations(name) VALUES ('orbia-v5-xplay-growth-kyc')").run();
+  db.prepare("INSERT OR IGNORE INTO schema_migrations(name) VALUES ('orbia-v7-quick-auth')").run();
 
   // Backfill referral codes for existing users
   const missingRefs = db.prepare('SELECT id FROM users WHERE referral_code IS NULL').all();

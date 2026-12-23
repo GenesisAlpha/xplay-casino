@@ -2271,3 +2271,431 @@ body.xmas-mode {
   .kyc-grid { grid-template-columns: 1fr; }
   .aff-link-box { grid-template-columns: 1fr; }
 }
+
+/* ============================================================================
+   XPlay Orbia v7 — Carrossel 3D Circular, Roleta 3D Canvas, Popups & Guest UI
+   ============================================================================ */
+
+/* ── 3D Circular Carousel ── */
+.circular-carousel {
+  position: relative;
+  width: 100%;
+  padding: 18px 16px 14px;
+  border-radius: var(--radius-lg);
+  border: 1px solid rgba(245, 184, 46, 0.22);
+  background:
+    radial-gradient(640px 260px at 50% 35%, rgba(245, 184, 46, 0.10), transparent 70%),
+    radial-gradient(520px 220px at 50% 85%, rgba(16, 185, 129, 0.08), transparent 70%),
+    linear-gradient(180deg, rgba(15, 22, 38, 0.92), rgba(6, 9, 16, 0.98));
+  box-shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.85);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.circular-carousel__view {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  touch-action: pan-y;
+  cursor: grab;
+  perspective: 1200px;
+  perspective-origin: 50% 50%;
+}
+
+.circular-carousel__view.is-dragging {
+  cursor: grabbing;
+}
+
+.circular-carousel__stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.circular-carousel__camera,
+.circular-carousel__ring {
+  position: relative;
+  width: 0;
+  height: 0;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.circular-carousel__card {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-style: preserve-3d;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  outline: none;
+  cursor: pointer;
+}
+
+.circular-carousel__tile {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 16px;
+  overflow: hidden;
+  border: 1px solid rgba(245, 184, 46, 0.34);
+  background: var(--card);
+  box-shadow:
+    0 20px 44px rgba(0, 0, 0, 0.68),
+    0 0 22px rgba(245, 184, 46, 0.14);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
+}
+
+.circular-carousel__card.is-active .circular-carousel__tile,
+.circular-carousel__card:hover .circular-carousel__tile,
+.circular-carousel__card:focus-visible .circular-carousel__tile {
+  border-color: var(--gold-bright);
+  box-shadow:
+    0 26px 56px rgba(0, 0, 0, 0.8),
+    0 0 30px rgba(245, 184, 46, 0.32);
+}
+
+.circular-carousel__frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.circular-carousel__photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+
+.circular-carousel__shade {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 25%, transparent 32%, rgba(6, 9, 16, 0.82) 100%);
+  opacity: calc(var(--cc-depth, 0) * 0.88);
+  pointer-events: none;
+  transition: opacity 0.15s linear;
+}
+
+.circular-carousel__badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  background: linear-gradient(135deg, var(--gold-bright), var(--gold-deep));
+  color: #140c02;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+}
+
+.circular-carousel__card-meta {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  padding: 30px 12px 12px;
+  background: linear-gradient(to top, rgba(6, 9, 16, 0.96) 22%, rgba(6, 9, 16, 0.68) 65%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.circular-carousel__card-title {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #fef3c7;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.circular-carousel__card-sub {
+  font-size: 0.69rem;
+  color: rgba(226, 232, 240, 0.78);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.circular-carousel__caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(15, 22, 38, 0.78);
+  border: 1px solid rgba(245, 184, 46, 0.22);
+  backdrop-filter: blur(8px);
+}
+
+.circular-carousel__digits {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  color: var(--gold);
+  font-size: 0.95rem;
+  line-height: 22px;
+  height: 22px;
+}
+
+.circular-carousel__reel-wrap {
+  position: relative;
+  height: 22px;
+  overflow: hidden;
+  width: 11px;
+}
+
+.circular-carousel__reel {
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.circular-carousel__reel span {
+  display: block;
+  height: 22px;
+  line-height: 22px;
+  text-align: center;
+}
+
+.circular-carousel__digits-sep {
+  opacity: 0.5;
+  margin: 0 4px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.circular-carousel__digits-total {
+  opacity: 0.7;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.circular-carousel__caption-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.circular-carousel__caption-title {
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.circular-carousel__caption-sub {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.circular-carousel__nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.circular-carousel__nav-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(245, 184, 46, 0.34);
+  background: rgba(15, 22, 38, 0.9);
+  color: var(--gold-bright);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  font-size: 1.05rem;
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+}
+
+.circular-carousel__nav-btn:hover {
+  background: rgba(245, 184, 46, 0.18);
+  border-color: var(--gold);
+  transform: scale(1.06);
+}
+
+/* ── Roleta 3D HD Canvas Stage ── */
+.wheel-canvas-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 12px 0;
+}
+
+.wheel-canvas-stage canvas {
+  display: block;
+  width: 100%;
+  max-width: 380px;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  filter: drop-shadow(0 18px 42px rgba(0, 0, 0, 0.75)) drop-shadow(0 0 28px rgba(245, 184, 46, 0.22));
+}
+
+/* ── Popup Interativo de Oferta / Adesão 1 Clique ── */
+.popup-offer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(4, 7, 13, 0.78);
+  backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  animation: fadeInBackdrop 0.25s ease;
+}
+
+@keyframes fadeInBackdrop {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.popup-offer-card {
+  position: relative;
+  width: 100%;
+  max-width: 430px;
+  border-radius: var(--radius-lg);
+  padding: 24px 22px;
+  background:
+    radial-gradient(360px 180px at 50% 0%, rgba(245, 184, 46, 0.16), transparent 72%),
+    linear-gradient(180deg, var(--card-2), var(--bg-elev));
+  border: 1px solid rgba(245, 184, 46, 0.42);
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.85);
+  text-align: center;
+}
+
+/* ── Live Trust Ticker Float (Canto inferior esquerdo) ── */
+.trust-toast-float {
+  position: fixed;
+  left: 18px;
+  bottom: 22px;
+  z-index: 48;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(360px, calc(100vw - 36px));
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(11, 16, 27, 0.94);
+  border: 1px solid rgba(16, 185, 129, 0.36);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(10px);
+  color: var(--text);
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: transform 0.22s ease, border-color 0.22s ease, opacity 0.25s ease;
+  animation: trustSlideIn 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.trust-toast-float:hover {
+  transform: translateY(-2px);
+  border-color: var(--gold);
+}
+
+@keyframes trustSlideIn {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ── Guest Account Protection Banner ── */
+.guest-protect-card {
+  border-color: rgba(245, 184, 46, 0.48) !important;
+  background:
+    radial-gradient(420px 160px at 90% 0%, rgba(245, 184, 46, 0.14), transparent 70%),
+    linear-gradient(135deg, rgba(21, 30, 51, 0.95), rgba(11, 16, 27, 0.98)) !important;
+}
+
+.guest-protect-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  border: 1px solid rgba(245, 184, 46, 0.35);
+  background: rgba(245, 184, 46, 0.08);
+  margin-bottom: 16px;
+}
+
+/* ── Responsive v7 (1023px, 680px, 480px) ── */
+@media (max-width: 1023px) {
+  .circular-carousel {
+    padding: 14px 12px 12px;
+  }
+  .circular-carousel__caption-sub {
+    display: none;
+  }
+  .trust-toast-float {
+    bottom: calc(var(--bottomnav-h) + 14px + env(safe-area-inset-bottom));
+    left: 12px;
+  }
+}
+
+@media (max-width: 680px) {
+  .circular-carousel__caption {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+  .circular-carousel__caption-title {
+    font-size: 0.82rem;
+  }
+  .circular-carousel__nav-btn {
+    width: 30px;
+    height: 30px;
+  }
+  .wheel-canvas-stage canvas {
+    max-width: 320px;
+  }
+}
+
+@media (max-width: 480px) {
+  .circular-carousel {
+    padding: 12px 8px 10px;
+    border-radius: var(--radius);
+  }
+  .circular-carousel__badge {
+    font-size: 0.6rem;
+    padding: 2px 7px;
+  }
+  .circular-carousel__card-title {
+    font-size: 0.8rem;
+  }
+  .wheel-canvas-stage canvas {
+    max-width: 280px;
+  }
+  .trust-toast-float {
+    font-size: 0.72rem;
+    padding: 8px 11px;
+  }
+}

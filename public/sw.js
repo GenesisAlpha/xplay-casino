@@ -1,5 +1,5 @@
-/* Service Worker XPlay Orbia v8 — network-first shell, apenas 12 Slots Premium */
-const CACHE_NAME = 'orbia-v8';
+/* Service Worker XPlay Orbia v9 — network-first shell, 12 Slots Premium + Widgets 3D */
+const CACHE_NAME = 'orbia-v9';
 const SHELL_ASSETS = [
   '/',
   '/index.html',
@@ -7,6 +7,9 @@ const SHELL_ASSETS = [
   '/js/sound.js',
   '/js/fx-webgl.js',
   '/js/welcome-slot.js',
+  '/js/circular-carousel.js',
+  '/js/wheel-3d.js',
+  '/js/popups.js',
   '/js/app.js',
   '/manifest.json',
   '/icons/favicon.png',
