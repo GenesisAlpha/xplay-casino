@@ -1878,6 +1878,7 @@
 
     if (window.OrbiaFX) {
       state.snowHandle = window.OrbiaFX.mountSnow($('#snowCanvas'));
+      window.OrbiaFX.mountSidebarBeams?.($('#sidebarFxCanvas'));
     }
     syncSnowUI();
     syncMuteUI();

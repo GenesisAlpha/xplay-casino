@@ -1,5 +1,5 @@
-/* Service Worker XPlay Orbia v9 — network-first shell, 12 Slots Premium + Widgets 3D */
-const CACHE_NAME = 'orbia-v9';
+/* Service Worker XPlay Orbia v10 — network-first shell, 12 Slots Premium + Widgets 3D */
+const CACHE_NAME = 'orbia-v10';
 const SHELL_ASSETS = [
   '/',
   '/index.html',

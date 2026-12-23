@@ -478,8 +478,190 @@
     requestAnimationFrame(step);
   }
 
+  // ---------------------------------------------------------------------------
+  // 6. Sidebar Beams (ReactBits/SolidBits inspired Diagonal Laser Streaks)
+  // ---------------------------------------------------------------------------
+  function mountSidebarBeams(canvas) {
+    if (!canvas || prefersReduced()) return { destroy() {} };
+
+    const gl = canvas.getContext('webgl2', { alpha: true, antialias: false, premultipliedAlpha: true });
+    if (!gl) {
+      return mountSidebarBeams2D(canvas);
+    }
+
+    const vs = `#version 300 es
+      in vec2 aPos;
+      out vec2 vUv;
+      void main() {
+        vUv = aPos * 0.5 + 0.5;
+        gl_Position = vec4(aPos, 0.0, 1.0);
+      }`;
+
+    const fs = `#version 300 es
+      precision highp float;
+      in vec2 vUv;
+      out vec4 fragColor;
+      uniform float uTime;
+      uniform vec2 uRes;
+
+      float hash(float n) { return fract(sin(n) * 43758.5453123); }
+
+      void main() {
+        vec2 uv = vUv;
+        float aspect = uRes.x / max(uRes.y, 1.0);
+        vec2 p = vec2(uv.x * aspect, uv.y);
+
+        // Diagonal rotated coordinate for sleek scratched light streaks
+        float ang = -0.58;
+        float ca = cos(ang), sa = sin(ang);
+        vec2 r = vec2(p.x * ca - p.y * sa, p.x * sa + p.y * ca);
+
+        vec3 col = vec3(0.0);
+        float alpha = 0.0;
+
+        vec3 gold = vec3(0.96, 0.72, 0.18);
+        vec3 amber = vec3(0.98, 0.52, 0.16);
+        vec3 emerald = vec3(0.06, 0.73, 0.51);
+        vec3 ruby = vec3(0.86, 0.15, 0.22);
+
+        for (int i = 0; i < 12; i++) {
+          float fi = float(i);
+          float h1 = hash(fi * 13.7 + 1.9);
+          float h2 = hash(fi * 29.3 + 5.1);
+          float wave = sin(r.y * 2.2 + uTime * (0.45 + h1 * 0.45) + fi) * 0.045;
+          float pos = (h1 * 1.4 - 0.3) + wave + fract(uTime * (0.04 + h2 * 0.05) + h2) * 0.25 - 0.12;
+          float d = abs(r.x - pos);
+          float w = 0.0025 + h2 * 0.006;
+          float streak = exp(-d / w);
+          float pulse = 0.45 + 0.55 * sin(uTime * (0.9 + h1) + fi * 2.1);
+          float sweep = smoothstep(0.0, 0.4, fract(r.y * 0.65 - uTime * (0.18 + h2 * 0.22) + h1));
+          float fadeEdge = smoothstep(0.0, 0.2, uv.y) * smoothstep(1.0, 0.75, uv.y);
+
+          vec3 c = (i % 4 == 0) ? gold : (i % 4 == 1) ? amber : (i % 4 == 2) ? emerald : ruby;
+          float intensity = streak * pulse * (0.35 + 0.65 * sweep) * (0.45 + 0.55 * fadeEdge) * 0.28;
+          col += c * intensity;
+          alpha += intensity;
+        }
+
+        // Subtle animated vertical edge shimmer on the right border
+        float edgeGlow = exp(-(1.0 - uv.x) * 28.0) * (0.16 + 0.1 * sin(uv.y * 6.0 - uTime * 1.8));
+        col += gold * edgeGlow;
+        alpha = clamp(alpha + edgeGlow, 0.0, 0.68);
+
+        fragColor = vec4(col, alpha);
+      }`;
+
+    const prog = createProgram(gl, vs, fs);
+    if (!prog) return mountSidebarBeams2D(canvas);
+
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+
+    const posLoc = gl.getAttribLocation(prog, 'aPos');
+    const timeLoc = gl.getUniformLocation(prog, 'uTime');
+    const resLoc = gl.getUniformLocation(prog, 'uRes');
+
+    gl.useProgram(prog);
+    gl.enableVertexAttribArray(posLoc);
+    gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+
+    let raf = 0;
+    let alive = true;
+    const start = performance.now();
+
+    function resize() {
+      const rect = canvas.parentElement ? canvas.parentElement.getBoundingClientRect() : canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const w = Math.max(1, Math.floor(rect.width * dpr));
+      const h = Math.max(1, Math.floor(rect.height * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      gl.viewport(0, 0, w, h);
+    }
+
+    function frame(now) {
+      if (!alive) return;
+      if (!document.hidden) {
+        resize();
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.useProgram(prog);
+        gl.uniform1f(timeLoc, (now - start) * 0.001);
+        gl.uniform2f(resLoc, canvas.width, canvas.height);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      }
+      raf = requestAnimationFrame(frame);
+    }
+
+    resize();
+    raf = requestAnimationFrame(frame);
+
+    return {
+      destroy() {
+        alive = false;
+        cancelAnimationFrame(raf);
+      },
+    };
+  }
+
+  function mountSidebarBeams2D(canvas) {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return { destroy() {} };
+    let raf = 0;
+    let alive = true;
+    const streaks = Array.from({ length: 10 }, (_, i) => ({
+      x: (i / 10) * 1.1,
+      speed: 0.25 + (i % 4) * 0.12,
+      color: ['#f5b82e', '#fb923c', '#10b981', '#ef4444'][i % 4],
+      width: 1.5 + (i % 3) * 1.2,
+    }));
+
+    function frame(now) {
+      if (!alive) return;
+      if (!document.hidden) {
+        const rect = canvas.parentElement ? canvas.parentElement.getBoundingClientRect() : canvas.getBoundingClientRect();
+        const w = (canvas.width = Math.max(1, Math.floor(rect.width)));
+        const h = (canvas.height = Math.max(1, Math.floor(rect.height)));
+        ctx.clearRect(0, 0, w, h);
+        const t = now * 0.001;
+        ctx.save();
+        for (const s of streaks) {
+          const offset = ((t * s.speed + s.x) % 1.4) - 0.2;
+          const x1 = offset * w;
+          const x2 = x1 - w * 0.55;
+          const g = ctx.createLinearGradient(x1, 0, x2, h);
+          g.addColorStop(0, 'transparent');
+          g.addColorStop(0.5, s.color + '38');
+          g.addColorStop(1, 'transparent');
+          ctx.strokeStyle = g;
+          ctx.lineWidth = s.width;
+          ctx.beginPath();
+          ctx.moveTo(x1, 0);
+          ctx.lineTo(x2, h);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+      raf = requestAnimationFrame(frame);
+    }
+
+    raf = requestAnimationFrame(frame);
+    return {
+      destroy() {
+        alive = false;
+        cancelAnimationFrame(raf);
+      },
+    };
+  }
+
   window.OrbiaFX = {
     mountLightfall,
+    mountSidebarBeams,
     mountSnow,
     initSpotlightCards,
     celebrateWin,
