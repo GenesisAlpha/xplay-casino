@@ -1838,3 +1838,158 @@ table.data-table {
     animation: none !important;
   }
 }
+
+/* ============================================================================
+   XPlay Orbia v5 — Growth Strip, Daily Wheel, Affiliates, KYC & Leaderboard
+   ============================================================================ */
+.promo-strip {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin-top: 18px;
+}
+.promo-tile {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 18px;
+  border: 1px solid rgba(245, 184, 46, 0.28);
+  background: linear-gradient(135deg, rgba(245, 184, 46, 0.12), rgba(15, 22, 38, 0.96));
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+.promo-tile.emerald {
+  border-color: rgba(16, 185, 129, 0.34);
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(15, 22, 38, 0.96));
+}
+.promo-tile:hover { transform: translateY(-2px); border-color: var(--gold-bright); }
+.promo-tile-ico {
+  width: 48px; height: 48px;
+  border-radius: 14px;
+  background: rgba(6, 9, 16, 0.65);
+  border: 1px solid var(--border-strong);
+  display: grid; place-items: center;
+  font-size: 1.55rem;
+  flex-shrink: 0;
+}
+.promo-tile h3 { margin: 0 0 2px; font-size: 0.98rem; font-weight: 800; }
+.promo-tile p { margin: 0; font-size: 0.78rem; color: var(--text-muted); }
+
+/* Daily Wheel */
+.wheel-wrap {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  position: relative;
+  padding: 18px 0;
+}
+.wheel-pointer {
+  width: 0; height: 0;
+  border-left: 14px solid transparent;
+  border-right: 14px solid transparent;
+  border-top: 24px solid var(--gold-bright);
+  filter: drop-shadow(0 4px 10px rgba(245, 184, 46, 0.7));
+  margin-bottom: -14px;
+  z-index: 3;
+}
+.wheel-disc {
+  width: min(320px, 82vw);
+  height: min(320px, 82vw);
+  border-radius: 50%;
+  border: 6px solid var(--gold);
+  box-shadow: 0 0 50px -10px rgba(245, 184, 46, 0.45), inset 0 0 24px rgba(0,0,0,0.65);
+  position: relative;
+  overflow: hidden;
+  transition: transform 3.8s cubic-bezier(0.12, 0.85, 0.16, 1);
+  display: grid;
+  place-items: center;
+}
+.wheel-label {
+  position: absolute;
+  left: 50%; top: 50%;
+  transform-origin: 0 0;
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 1px 4px #000;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.wheel-hub {
+  width: 68px; height: 68px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--gold-bright), var(--gold-deep));
+  border: 3px solid #060910;
+  color: #0b0d12;
+  font-weight: 900;
+  font-size: 1.25rem;
+  display: grid; place-items: center;
+  z-index: 2;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.7);
+}
+
+/* Affiliates */
+.aff-link-box {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+/* KYC Eligibility & Admin Risk Badges */
+.eligibility-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.elig-item {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 9px 11px;
+  font-size: 0.72rem;
+}
+.elig-item strong { display: block; font-family: var(--mono); font-size: 0.86rem; margin-top: 2px; }
+.kyc-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.kyc-detail {
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: #cbd5e1;
+  white-space: normal;
+  min-width: 210px;
+}
+.risk-badge {
+  display: inline-flex;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.65rem;
+  font-weight: 800;
+}
+.risk-BAIXO { background: var(--emerald-bg); color: var(--emerald-bright); }
+.risk-MEDIO { background: rgba(245, 184, 46, 0.2); color: var(--gold-bright); }
+.risk-ALTO { background: var(--danger-bg); color: #fca5a5; }
+.two-col-feed {
+  display: grid;
+  grid-template-columns: 1.25fr 0.75fr;
+  gap: 16px;
+}
+.pkg-rollover {
+  font-size: 0.66rem;
+  color: var(--text-dim);
+  font-weight: 600;
+}
+
+@media (max-width: 960px) {
+  .two-col-feed { grid-template-columns: 1fr; }
+}
+@media (max-width: 680px) {
+  .promo-strip { grid-template-columns: 1fr; gap: 10px; }
+  .eligibility-bar { grid-template-columns: 1fr; }
+  .kyc-grid { grid-template-columns: 1fr; }
+  .aff-link-box { grid-template-columns: 1fr; }
+}

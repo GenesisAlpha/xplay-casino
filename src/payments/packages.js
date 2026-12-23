@@ -3,9 +3,9 @@
 const config = require('../config');
 
 /**
- * Official Orbia Credit Bonus Packages.
+ * Official XPlay Orbia Credit Bonus Packages.
  * 1 Crédito = R$ 1,00 (BRL) / € 1,00 (EUR).
- * Server strictly enforces paidCents and bonusCents from this catalog.
+ * Rollover calibrado para manter EV positivo da casa (~4.5% edge nos slots).
  */
 const CREDIT_PACKAGES = [
   {
@@ -18,7 +18,7 @@ const CREDIT_PACKAGES = [
     badge: 'Dobro na 1ª Recarga',
     popular: false,
     vip: false,
-    rolloverMultiplier: 5,
+    rolloverMultiplier: 25,
   },
   {
     id: 'pkg_50',
@@ -30,7 +30,7 @@ const CREDIT_PACKAGES = [
     badge: 'Triplo Bônus',
     popular: false,
     vip: false,
-    rolloverMultiplier: 5,
+    rolloverMultiplier: 30,
   },
   {
     id: 'pkg_100',
@@ -42,7 +42,7 @@ const CREDIT_PACKAGES = [
     badge: 'Mais Popular',
     popular: true,
     vip: false,
-    rolloverMultiplier: 5,
+    rolloverMultiplier: 30,
   },
   {
     id: 'pkg_500',
@@ -54,7 +54,7 @@ const CREDIT_PACKAGES = [
     badge: 'VIP Fim de Ano',
     popular: false,
     vip: true,
-    rolloverMultiplier: 5,
+    rolloverMultiplier: 35,
   },
 ];
 
@@ -84,6 +84,7 @@ function listPackages(currency = 'BRL') {
     popular: p.popular,
     vip: p.vip,
     rolloverMultiplier: p.rolloverMultiplier,
+    rolloverTarget: config.centsToUnits(p.bonusCents * p.rolloverMultiplier),
   }));
 }
 

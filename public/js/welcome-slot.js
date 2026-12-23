@@ -67,8 +67,8 @@
     {
       grid: ['coin', 'jade', 'ruby', 'ingot', 'ingot', 'ingot', 'tiger', 'coin', 'jade'],
       winRow: 1,
-      prizeTitle: '+10 CRÉDITOS BÔNUS DESBLOQUEADOS!',
-      prizeSub: '1 Crédito = R$ 1,00 · Crie sua conta em 10s para resgatar',
+      prizeTitle: '+20 CRÉDITOS BÔNUS DESBLOQUEADOS!',
+      prizeSub: 'R$ 20,00 grátis · Rollover 25× · Saque mín. R$ 100 após 1º depósito',
       unlocks: true,
     },
     {
@@ -81,7 +81,7 @@
     {
       grid: ['coin', 'coin', 'coin', 'jade', 'tiger', 'ruby', 'ingot', 'jade', 'ingot'],
       winRow: 0,
-      prizeTitle: 'VITÓRIA IMPERIAL! +10 CRÉDITOS GARANTIDOS',
+      prizeTitle: 'VITÓRIA IMPERIAL! +20 CRÉDITOS GARANTIDOS',
       prizeSub: 'Disponível agora no seu primeiro cadastro',
       unlocks: true,
     },
@@ -122,15 +122,15 @@
 
           <div class="wslot-result ${unlocked ? 'unlocked' : ''}" id="wsResult">
             ${unlocked
-              ? `<strong>🎁 +10 Créditos Bônus já estão esperando por você!</strong>
-                 <span>Crie sua conta com e-mail e senha para liberar na carteira.</span>`
+              ? `<strong>🎁 +20 Créditos Bônus já estão esperando por você!</strong>
+                 <span>Crie sua conta com e-mail e senha para liberar R$ 20,00 na carteira.</span>`
               : `<strong>Teste grátis sem cadastro!</strong>
-                 <span>Gire agora e desbloqueie seu bônus de entrada.</span>`}
+                 <span>Gire agora e desbloqueie R$ 20 em créditos bônus.</span>`}
           </div>
 
           <div class="wslot-actions">
             ${unlocked
-              ? `<button type="button" class="btn btn-emerald btn-lg w-full cta-pulse" id="wsClaimBtn">Resgatar meus 10 Créditos Grátis</button>`
+              ? `<button type="button" class="btn btn-emerald btn-lg w-full cta-pulse" id="wsClaimBtn">Resgatar meus 20 Créditos Grátis</button>`
               : `<button type="button" class="btn btn-gold btn-lg w-full cta-pulse" id="wsSpinBtn">🎰 Girar Grátis Agora</button>`}
             ${unlocked
               ? `<button type="button" class="btn btn-ghost btn-sm w-full" id="wsSpinBtn">Girar novamente (${spinsLeft} restantes)</button>`
@@ -223,7 +223,7 @@
 
       const actionsEl = container.querySelector('.wslot-actions');
       actionsEl.innerHTML = `
-        <button type="button" class="btn btn-emerald btn-lg w-full cta-pulse" id="wsClaimBtn">Resgatar meus 10 Créditos Grátis (10s)</button>
+        <button type="button" class="btn btn-emerald btn-lg w-full cta-pulse" id="wsClaimBtn">Resgatar meus 20 Créditos Grátis (10s)</button>
         ${spinsLeft > 0
           ? `<button type="button" class="btn btn-ghost btn-sm w-full" id="wsSpinBtn">Girar novamente (${spinsLeft} restantes)</button>`
           : `<button type="button" class="btn btn-ghost btn-sm w-full" id="wsSpinBtn">Girar por diversão</button>`}

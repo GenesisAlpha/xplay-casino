@@ -4,7 +4,7 @@ const crypto = require('crypto');
 const path = require('path');
 const express = require('express');
 const config = require('./src/config');
-const { openDb, getDb, closeDb, withTransaction, getBalance, getAllBalances, recordTransaction, getVipTier } = require('./src/db');
+const { openDb, getDb, closeDb, withTransaction, getBalance, getAllBalances, recordTransaction, getVipTier, generateReferralCode, getUserRealDepositedCents } = require('./src/db');
 const { hashPassword, verifyPassword, signJwt, setSessionCookie, clearSessionCookie, authenticate, createRateLimiter } = require('./src/auth');
 const { getSlotMeta } = require('./src/slots/catalog');
 const { sendWelcomeEmail, sendPasswordResetEmail } = require('./src/email/resend');
@@ -14,6 +14,7 @@ const gamesRouter = require('./src/routes/games');
 const slotEngineRouter = require('./src/routes/slotEngine');
 const paymentsRouter = require('./src/routes/payments');
 const bonusesRouter = require('./src/routes/bonuses');
+const growthRouter = require('./src/routes/growth');
 const adminRouter = require('./src/routes/admin');
 const llmRouter = require('./src/routes/llm');
 
@@ -55,23 +56,42 @@ app.use((req, res, next) => {
 const authLimiter = createRateLimiter({ windowMs: 60_000, max: 20, keyPrefix: 'auth' });
 
 function serializeUserResponse(user) {
-  const rawBalances = getAllBalances(user.id);
+  const db = getDb();
+  const rawBalances = getAllBalances(user.id, db);
   const balances = Object.fromEntries(
     Object.entries(rawBalances).map(([k, v]) => [k, config.centsToUnits(v)])
   );
+  const realDepBRL = getUserRealDepositedCents(user.id, 'BRL', db);
+  const realDepEUR = getUserRealDepositedCents(user.id, 'EUR', db);
+  const wageringRemCents = Number(user.bonus_wagering_remaining_cents || 0);
+  const minWdBRL = config.CURRENCY_CONFIG.BRL.minWithdrawCents;
+  const minWdEUR = config.CURRENCY_CONFIG.EUR.minWithdrawCents;
+  const canWithdraw =
+    wageringRemCents === 0 &&
+    ((realDepBRL >= config.CURRENCY_CONFIG.BRL.minRealDepositForWithdrawCents && rawBalances.BRL >= minWdBRL) ||
+      (realDepEUR >= config.CURRENCY_CONFIG.EUR.minRealDepositForWithdrawCents && rawBalances.EUR >= minWdEUR));
+
   return {
     user: {
       id: user.id,
       username: user.username,
       email: user.email,
       fullName: user.full_name || null,
+      address: user.address || null,
+      whatsapp: user.whatsapp || null,
       hasCpf: Boolean(user.cpf),
       cpfMasked: user.cpf ? maskCpf(user.cpf) : null,
+      referralCode: user.referral_code || null,
       role: user.role,
       preferredCurrency: config.normalizeCurrency(user.preferred_currency, 'BRL'),
       vipXp: Number(user.vip_xp || 0),
       welcomeBonusClaimed: Boolean(user.welcome_bonus_claimed),
-      bonusWageringRemaining: config.centsToUnits(Number(user.bonus_wagering_remaining_cents || 0)),
+      bonusWageringRemaining: config.centsToUnits(wageringRemCents),
+      realDepositedBRL: config.centsToUnits(realDepBRL),
+      realDepositedEUR: config.centsToUnits(realDepEUR),
+      minWithdrawBRL: config.centsToUnits(minWdBRL),
+      minWithdrawEUR: config.centsToUnits(minWdEUR),
+      canWithdraw,
     },
     balances,
     vip: getVipTier(Number(user.vip_xp || 0)),
@@ -124,6 +144,8 @@ app.post('/api/auth/register', authLimiter, async (req, res) => {
     const password = String(req.body?.password || '');
     const preferredCurrency = config.normalizeCurrency(req.body?.preferredCurrency, 'BRL');
     const welcomeReward = Boolean(req.body?.welcomeReward);
+    const rawRef = String(req.body?.referralCode || '').trim().toUpperCase();
+    const signupIpHash = crypto.createHash('sha256').update(String(req.ip || '')).digest('hex');
 
     if (!EMAIL_RE.test(email)) {
       return res.status(400).json({ error: 'email_invalido', message: 'Informe um e-mail válido.' });
@@ -150,28 +172,59 @@ app.post('/api/auth/register', authLimiter, async (req, res) => {
       }
     }
 
+    // Resolve optional referrer (block same-IP self-referral farming)
+    let referredById = null;
+    if (rawRef && /^XP[A-Z0-9]{4,10}$/.test(rawRef)) {
+      const refUser = db.prepare('SELECT id, signup_ip_hash FROM users WHERE upper(referral_code) = ?').get(rawRef);
+      if (refUser && (!refUser.signup_ip_hash || refUser.signup_ip_hash !== signupIpHash)) {
+        referredById = refUser.id;
+      }
+    }
+
     const username = rawUsername || generateUsernameFromEmail(db, email);
     const pwHash = await hashPassword(password);
     let welcomeBonusUnits = 0;
+    let bonusBlockedByIp = false;
 
     const created = withTransaction((txDb) => {
       const now = config.nowISO();
+      const myRefCode = generateReferralCode(txDb);
+
+      let grantBonus = false;
+      if (welcomeReward) {
+        const ipClaim = txDb
+          .prepare(
+            `SELECT bc.id FROM bonus_claims bc
+             JOIN users u ON u.id = bc.user_id
+             WHERE u.signup_ip_hash = ? AND bc.bonus_code IN ('FIRST_VISIT_20','WELCOME20')
+             LIMIT 1`
+          )
+          .get(signupIpHash);
+        if (ipClaim) {
+          bonusBlockedByIp = true;
+        } else {
+          grantBonus = true;
+        }
+      }
+
       const insert = txDb
         .prepare(
-          `INSERT INTO users (username, email, password_hash, role, preferred_currency, vip_xp, welcome_bonus_claimed, status, created_at)
-           VALUES (?, ?, ?, 'user', ?, 0, ?, 'active', ?)`
+          `INSERT INTO users (username, email, password_hash, role, preferred_currency, vip_xp, welcome_bonus_claimed, referral_code, referred_by, signup_ip_hash, status, created_at)
+           VALUES (?, ?, ?, 'user', ?, 0, ?, ?, ?, ?, 'active', ?)`
         )
-        .run(username, email, pwHash, preferredCurrency, welcomeReward ? 1 : 0, now);
+        .run(username, email, pwHash, preferredCurrency, grantBonus ? 1 : 0, myRefCode, referredById, signupIpHash, now);
       const userId = Number(insert.lastInsertRowid);
 
-      if (welcomeReward) {
-        const bonusCents = preferredCurrency === 'EUR' ? 500 : 1000; // 10 Créditos BRL / €5 EUR
+      if (grantBonus) {
+        const limits = config.CURRENCY_CONFIG[preferredCurrency];
+        const bonusCents = limits.welcomeBonusCents; // R$ 20,00 BRL / € 5,00 EUR
+        const rolloverMult = limits.welcomeRolloverMultiplier || 25;
         welcomeBonusUnits = config.centsToUnits(bonusCents);
         txDb
           .prepare(
             'INSERT INTO bonus_claims (user_id, bonus_code, currency, amount_cents, created_at) VALUES (?, ?, ?, ?, ?)'
           )
-          .run(userId, 'FIRST_VISIT_10', preferredCurrency, bonusCents, now);
+          .run(userId, 'FIRST_VISIT_20', preferredCurrency, bonusCents, now);
         recordTransaction(
           userId,
           {
@@ -179,14 +232,14 @@ app.post('/api/auth/register', authLimiter, async (req, res) => {
             type: 'bonus',
             amountCents: bonusCents,
             balanceAfterCents: bonusCents,
-            reference: `first-visit-10-${userId}`,
-            description: 'Bônus de Boas-Vindas (10 Créditos)',
+            reference: `first-visit-20-${userId}`,
+            description: `Bônus de Boas-Vindas (${limits.symbol} ${welcomeBonusUnits.toFixed(2).replace('.', ',')})`,
           },
           txDb
         );
         txDb
           .prepare('UPDATE users SET bonus_wagering_remaining_cents = bonus_wagering_remaining_cents + ? WHERE id = ?')
-          .run(bonusCents * 5, userId);
+          .run(bonusCents * rolloverMult, userId);
       }
 
       return txDb.prepare('SELECT * FROM users WHERE id = ?').get(userId);
@@ -202,7 +255,7 @@ app.post('/api/auth/register', authLimiter, async (req, res) => {
       bonusAmountLabel: welcomeBonusUnits > 0 ? `+${sym} ${welcomeBonusUnits.toFixed(2).replace('.', ',')}` : null,
     }).catch(() => {});
 
-    res.status(201).json({ token, welcomeBonusCredited: welcomeBonusUnits, ...serializeUserResponse(created) });
+    res.status(201).json({ token, welcomeBonusCredited: welcomeBonusUnits, bonusBlockedByIp, ...serializeUserResponse(created) });
   } catch (err) {
     if (err.message && /UNIQUE/i.test(err.message)) {
       return res.status(409).json({ error: 'usuario_existente', message: 'Usuário ou e-mail já cadastrado.' });
@@ -348,6 +401,18 @@ app.put('/api/profile', authenticate, (req, res) => {
       updates.push('preferred_currency = ?');
       params.push(curr);
     }
+    if (req.body?.fullName !== undefined) {
+      updates.push('full_name = ?');
+      params.push(String(req.body.fullName).trim().slice(0, 120) || null);
+    }
+    if (req.body?.address !== undefined) {
+      updates.push('address = ?');
+      params.push(String(req.body.address).trim().slice(0, 240) || null);
+    }
+    if (req.body?.whatsapp !== undefined) {
+      updates.push('whatsapp = ?');
+      params.push(String(req.body.whatsapp).trim().slice(0, 40) || null);
+    }
 
     if (updates.length === 0) {
       return res.status(400).json({ error: 'sem_alteracoes', message: 'Nenhuma alteracao informada.' });
@@ -460,6 +525,7 @@ app.use('/api', gamesRouter);
 app.use('/api', slotEngineRouter);
 app.use('/api', paymentsRouter);
 app.use('/api', bonusesRouter);
+app.use('/api', growthRouter);
 app.use('/api', adminRouter);
 app.use('/api', llmRouter);
 

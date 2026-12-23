@@ -3,7 +3,7 @@
 const crypto = require('crypto');
 const express = require('express');
 const config = require('../config');
-const { getDb, withTransaction, getBalance, recordTransaction, addVipXp, decrementBonusWagering } = require('../db');
+const { getDb, withTransaction, getBalance, recordTransaction, addVipXp, decrementBonusWagering, getUserRealDepositedCents } = require('../db');
 const { authenticate } = require('../auth');
 const fairness = require('../fairness');
 const { getSlotMeta, listSlots, loadSlotEngine } = require('../slots/catalog');
@@ -249,6 +249,23 @@ router.post('/game/spin', authenticate, (req, res) => {
           JSON.stringify({ roundId, held: false }),
           now
         );
+
+        // Affiliate RevShare (15% of net real-money loss on settled spins)
+        if (betCents > winCents) {
+          const uRow = db.prepare('SELECT referred_by FROM users WHERE id = ?').get(req.user.id);
+          if (uRow && uRow.referred_by && uRow.referred_by !== req.user.id) {
+            if (getUserRealDepositedCents(req.user.id, currency, db) > 0) {
+              const revCents = Math.floor((betCents - winCents) * 0.15);
+              if (revCents > 0) {
+                db.prepare(
+                  `INSERT OR IGNORE INTO affiliate_commissions
+                     (referrer_id, referred_user_id, kind, currency, amount_cents, reference, status, created_at)
+                   VALUES (?, ?, 'revshare', ?, ?, ?, 'available', ?)`
+                ).run(uRow.referred_by, req.user.id, currency, revCents, `rev-${roundId}`, now);
+              }
+            }
+          }
+        }
       }
 
       return {

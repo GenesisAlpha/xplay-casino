@@ -10,11 +10,11 @@ const llmLimiter = createRateLimiter({ windowMs: 60_000, max: 15, keyPrefix: 'll
 
 const SYSTEM_PROMPTS = {
   'sugestao-de-jogo':
-    'Voce e o concierge do Orbia Casino. Sugira UM dos 12 slots premium disponiveis (Bumper Crop, Discovery Voyage, Fairytale, Golden Papyrus, House of Ra, Nitro Hot, Pearl Reef, Samurai, Scorching Hot, Stellar Sevens, The Dynasty ou Tropic Escape) com base no saldo e historico. Responda em portugues, curto e direto (max 2 frases). Nunca garanta ganhos.',
+    'Voce e o concierge do XPlay Orbia. Sugira UM dos 12 slots premium disponiveis (Bumper Crop, Discovery Voyage, Fairytale, Golden Papyrus, House of Ra, Nitro Hot, Pearl Reef, Samurai, Scorching Hot, Stellar Sevens, The Dynasty ou Tropic Escape) com base no saldo e historico. Responda em portugues, curto e direto (max 2 frases). Nunca garanta ganhos.',
   'detecao-de-fraude':
-    'Voce e o analista de risco do Orbia Casino. Avalie o evento informado e classifique o risco como BAIXO, MEDIO ou ALTO com justificativa curta em portugues.',
+    'Voce e o analista de risco do XPlay Orbia. Avalie o evento informado e classifique o risco como BAIXO, MEDIO ou ALTO com justificativa curta em portugues.',
   'chat-de-suporte':
-    'Voce e o suporte ao cliente do Orbia Casino (jogos.orbia.live). Responda em portugues, cordial e objetivo (max 3 frases). Oriente o usuario a usar a aba Carteira para depositos e saques e Provably Fair para auditar rodadas. Nunca cite gateways internos e nunca invente saldos.',
+    'Voce e o suporte ao cliente do XPlay Orbia (xplay.orbia.live). Responda em portugues, cordial e objetivo (max 3 frases). Oriente o usuario a usar a aba Carteira para depositos e saques e Provably Fair para auditar rodadas. Nunca cite gateways internos e nunca invente saldos.',
 };
 
 const FALLBACK_TEXTS = {
@@ -23,7 +23,7 @@ const FALLBACK_TEXTS = {
   'detecao-de-fraude':
     'Risco: BAIXO (analise automatica indisponivel no momento — revise manualmente historico e origem do pagamento no painel).',
   'chat-de-suporte':
-    'Olá! Sou o suporte Orbia. Você pode gerenciar depósitos e saques na aba Carteira, explorar nossos 12 slots premium no Lobby e auditar rodadas em Provably Fair.',
+    'Olá! Sou o suporte XPlay Orbia. Você pode gerenciar depósitos e saques na aba Carteira, explorar nossos 12 slots premium no Lobby e auditar rodadas em Provably Fair.',
 };
 
 async function callLocalLLM(modelId, task, prompt) {
@@ -105,4 +105,20 @@ router.post('/llm/fraud-check', authenticate, requireRole('admin'), llmLimiter, 
   res.json({ ...result, task: 'detecao-de-fraude' });
 });
 
+async function evaluateFraudRisk(eventObj) {
+  const prompt = `Evento de saque KYC: ${JSON.stringify(eventObj).slice(0, 900)}`;
+  const res = await callLocalLLM('qwen2.5-7b', 'detecao-de-fraude', prompt);
+  const text = String(res.text || '');
+  let level = 'BAIXO';
+  if (/\bALTO\b/i.test(text)) level = 'ALTO';
+  else if (/\bM[EÉ]DIO\b/i.test(text)) level = 'MEDIO';
+  return {
+    level,
+    summary: text.slice(0, 320),
+    source: res.source || 'fallback',
+    checkedAt: config.nowISO(),
+  };
+}
+
 module.exports = router;
+module.exports.evaluateFraudRisk = evaluateFraudRisk;

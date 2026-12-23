@@ -7,13 +7,13 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Orbia Casino">
-  <meta name="description" content="Orbia Casino — Gire grátis na entrada, libere 10 Créditos bônus e jogue 12 slots premium em alta definição com Provably Fair.">
-  <meta property="og:title" content="Orbia Casino · Slots Premium &amp; Bônus Especial">
-  <meta property="og:description" content="1 Crédito = R$ 1,00. Pacotes até 4× em bônus e 12 slots premium em alta definição.">
+  <meta name="apple-mobile-web-app-title" content="XPlay Orbia">
+  <meta name="description" content="XPlay Orbia — Gire grátis na entrada, libere R$ 20 bônus e jogue 12 slots premium em alta definição com PIX instantâneo.">
+  <meta property="og:title" content="XPlay Orbia · Slots Premium &amp; Bônus R$ 20">
+  <meta property="og:description" content="1 Crédito = R$ 1,00. Pacotes até 4× em bônus, Roleta Diária, Indique e Ganhe e 12 slots premium HD.">
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://jogos.orbia.live/">
-  <title>Orbia Casino · Slots Premium &amp; Bônus Especial</title>
+  <meta property="og:url" content="https://xplay.orbia.live/">
+  <title>XPlay Orbia · Slots Premium &amp; Bônus Especial</title>
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/png" sizes="48x48" href="/icons/favicon.png">
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
@@ -33,13 +33,15 @@
     <!-- Sidebar Desktop -->
     <aside class="sidebar" aria-label="Navegação principal">
       <a href="#/" class="brand">
-        <span class="brand-mark">O</span>
-        <span>Orbia Casino<span class="brand-sub">Slots Premium</span></span>
+        <span class="brand-mark">X</span>
+        <span>XPlay Orbia<span class="brand-sub">Slots Premium</span></span>
       </a>
 
       <div class="nav-section">Cassino</div>
       <a href="#/" class="nav-link" data-nav="/"><span class="ico">🏠</span><span>Lobby</span></a>
       <a href="#/slots" class="nav-link" data-nav="/slots"><span class="ico">🎰</span><span>Slots Premium</span><span class="nav-badge">12</span></a>
+      <a href="#/roleta" class="nav-link" data-nav="/roleta"><span class="ico">🎡</span><span>Roleta Diária</span><span class="nav-badge hot">Grátis</span></a>
+      <a href="#/afiliados" class="nav-link" data-nav="/afiliados"><span class="ico">🤝</span><span>Indique e Ganhe</span></a>
       <a href="#/vip" class="nav-link" data-nav="/vip"><span class="ico">👑</span><span>VIP &amp; Bônus</span></a>
 
       <div class="nav-section">Conta</div>
@@ -62,8 +64,8 @@
       <header class="topbar">
         <div class="topbar-mobile-brand">
           <a href="#/" class="flex items-center gap-2">
-            <span class="brand-mark" style="width:30px;height:30px;font-size:0.9rem;">O</span>
-            <span>Orbia</span>
+            <span class="brand-mark" style="width:30px;height:30px;font-size:0.9rem;">X</span>
+            <span>XPlay</span>
           </a>
         </div>
 
@@ -105,11 +107,12 @@
       <main class="content" id="viewRoot"></main>
 
       <footer class="site-footer">
-        <div><strong>Orbia Casino</strong> · +18 · Jogue com responsabilidade · Slot art by APEXSLOTS (CC BY 4.0)</div>
+        <div><strong>XPlay Orbia</strong> · +18 · Jogue com responsabilidade · Slot art by APEXSLOTS (CC BY 4.0)</div>
         <div class="flex gap-3">
           <a href="#/slots" class="muted">Slots</a>
+          <a href="#/roleta" class="muted">Roleta</a>
+          <a href="#/afiliados" class="muted">Afiliados</a>
           <a href="#/fairness" class="muted">Provably Fair</a>
-          <a href="#/vip" class="muted">VIP</a>
         </div>
       </footer>
     </div>
@@ -120,22 +123,22 @@
     <button type="button" class="bnav-item" data-bnav="/"><span class="ico">🏠</span><span>Lobby</span></button>
     <button type="button" class="bnav-item" data-bnav="/slots"><span class="ico">🎰</span><span>Slots</span></button>
     <button type="button" class="bnav-item" id="bnavDeposit" aria-label="Depositar"><span class="bnav-deposit">+</span></button>
+    <button type="button" class="bnav-item" data-bnav="/roleta"><span class="ico">🎡</span><span>Roleta</span></button>
     <button type="button" class="bnav-item" data-bnav="/carteira"><span class="ico">💳</span><span>Carteira</span></button>
-    <button type="button" class="bnav-item" data-bnav="/perfil"><span class="ico">👤</span><span>Perfil</span></button>
   </nav>
 
   <!-- Floating AI Concierge -->
-  <button type="button" class="chat-fab" id="chatFab" title="Assistente Orbia" aria-label="Abrir assistente">💬</button>
-  <div class="chat-drawer hidden" id="chatDrawer" role="dialog" aria-label="Assistente Orbia">
+  <button type="button" class="chat-fab" id="chatFab" title="Assistente XPlay" aria-label="Abrir assistente">💬</button>
+  <div class="chat-drawer hidden" id="chatDrawer" role="dialog" aria-label="Assistente XPlay">
     <div class="chat-head">
       <div>
-        <strong style="font-size:0.9rem;">Assistente Orbia</strong>
+        <strong style="font-size:0.9rem;">Assistente XPlay</strong>
         <div class="muted" style="font-size:0.7rem;">Atendimento instantâneo 24/7</div>
       </div>
       <button type="button" class="icon-btn" style="width:32px;height:32px;" id="chatClose" aria-label="Fechar chat">✕</button>
     </div>
     <div class="chat-body" id="chatBody">
-      <div class="chat-msg bot">Olá! Posso recomendar slots, explicar os pacotes de bônus (até 4×), ajudar com sua carteira ou com a verificação Provably Fair.</div>
+      <div class="chat-msg bot">Olá! Posso recomendar slots, explicar os pacotes de bônus (até 4×), a Roleta Diária, o programa Indique e Ganhe ou ajudar com sua carteira.</div>
     </div>
     <form class="chat-form" id="chatForm">
       <input class="input" style="min-height:40px;" id="chatInput" placeholder="Pergunte algo..." autocomplete="off">
@@ -148,8 +151,8 @@
     <div class="modal">
       <button type="button" class="modal-close" data-close-modal="authModal" aria-label="Fechar">✕</button>
       <div class="text-center mb-3">
-        <div class="brand-mark" style="margin:0 auto 10px;width:44px;height:44px;font-size:1.3rem;">O</div>
-        <h2 id="authModalTitle" style="margin:0;font-size:1.3rem;font-weight:800;">Bem-vindo ao Orbia Casino</h2>
+        <div class="brand-mark" style="margin:0 auto 10px;width:44px;height:44px;font-size:1.3rem;">X</div>
+        <h2 id="authModalTitle" style="margin:0;font-size:1.3rem;font-weight:800;">Bem-vindo ao XPlay Orbia</h2>
         <p class="muted mt-1" style="margin:4px 0 0;font-size:0.84rem;">Cadastro em 10 segundos · 1 Crédito = R$ 1,00</p>
       </div>
       <div class="modal-tabs" id="authTabs">
@@ -175,8 +178,12 @@
 
       <form id="registerForm" class="field hidden" style="gap:12px;">
         <div id="regWelcomeBanner" class="bonus-banner hidden">
-          <strong>🎁 +10 Créditos Bônus Desbloqueados!</strong>
-          <span>Crie sua conta abaixo para creditar na hora (1 Crédito = R$ 1,00).</span>
+          <strong>🎁 +20 Créditos Bônus Desbloqueados (R$ 20,00)!</strong>
+          <span>Crie sua conta abaixo para creditar na hora · Rollover 25× · Saque mín. R$ 100 após 1º depósito.</span>
+        </div>
+        <div id="regRefBanner" class="bonus-banner hidden" style="border-color:rgba(245,184,46,0.45);background:rgba(245,184,46,0.12);">
+          <strong style="color:#fde68a;">🤝 Convite VIP aplicado!</strong>
+          <span style="color:#fef3c7;" id="regRefText">Código de indicação ativo.</span>
         </div>
         <div class="field">
           <label for="regEmail">E-mail</label>
@@ -219,7 +226,7 @@
     <div class="modal modal-wide">
       <button type="button" class="modal-close" data-close-modal="depositModal" aria-label="Fechar">✕</button>
       <h2 style="margin:0 0 4px;font-size:1.25rem;font-weight:800;">Adicionar créditos</h2>
-      <p class="muted" style="margin:0 0 14px;font-size:0.82rem;">1 Crédito = R$ 1,00 · Bônus creditado automaticamente após confirmação.</p>
+      <p class="muted" style="margin:0 0 14px;font-size:0.82rem;">1 Crédito = R$ 1,00 · PIX instantâneo com crédito automático.</p>
       <div id="depositModalBody"></div>
     </div>
   </div>

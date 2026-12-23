@@ -17,6 +17,7 @@ function escapeHtml(str) {
 function wrapTemplate(title, preheader, bodyHtml) {
   const safeTitle = escapeHtml(title);
   const safePre = escapeHtml(preheader);
+  const appHost = config.APP_URL.replace(/^https?:\/\//, '');
   return `<!doctype html>
 <html lang="pt-BR">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${safeTitle}</title></head>
@@ -28,8 +29,8 @@ function wrapTemplate(title, preheader, bodyHtml) {
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background:#0f1626;border:1px solid rgba(245,184,46,0.28);border-radius:18px;overflow:hidden;">
           <tr>
             <td style="padding:24px 28px;border-bottom:1px solid rgba(255,255,255,0.08);background:linear-gradient(125deg,#0d1424 0%,#151b2b 100%);">
-              <div style="display:inline-block;width:34px;height:34px;line-height:34px;text-align:center;border-radius:9px;background:linear-gradient(135deg,#ffd363,#cf8a05);color:#0b0d12;font-weight:900;font-size:18px;vertical-align:middle;margin-right:10px;">O</div>
-              <span style="font-size:18px;font-weight:800;letter-spacing:-0.02em;vertical-align:middle;color:#f3f6fc;">Orbia Casino</span>
+              <div style="display:inline-block;width:34px;height:34px;line-height:34px;text-align:center;border-radius:9px;background:linear-gradient(135deg,#ffd363,#cf8a05);color:#0b0d12;font-weight:900;font-size:18px;vertical-align:middle;margin-right:10px;">X</div>
+              <span style="font-size:18px;font-weight:800;letter-spacing:-0.02em;vertical-align:middle;color:#f3f6fc;">XPlay Orbia</span>
             </td>
           </tr>
           <tr>
@@ -39,7 +40,7 @@ function wrapTemplate(title, preheader, bodyHtml) {
           </tr>
           <tr>
             <td style="padding:18px 28px;border-top:1px solid rgba(255,255,255,0.07);color:#64748b;font-size:12px;text-align:center;">
-              Orbia Casino · +18 · Jogue com responsabilidade · <a href="${escapeHtml(config.APP_URL)}" style="color:#f5b82e;text-decoration:none;">jogos.orbia.live</a>
+              XPlay Orbia · +18 · Jogue com responsabilidade · <a href="${escapeHtml(config.APP_URL)}" style="color:#f5b82e;text-decoration:none;">${escapeHtml(appHost)}</a>
             </td>
           </tr>
         </table>
@@ -55,7 +56,7 @@ async function sendEmail({ to, subject, html }) {
   if (!recipient) return { sent: false, reason: 'destinatario_ausente' };
 
   const apiKey = config.RESEND?.apiKey || '';
-  const from = config.RESEND?.from || 'Orbia Casino <noreply@orbia.live>';
+  const from = config.RESEND?.from || 'XPlay Orbia <noreply@orbia.live>';
 
   if (!apiKey) {
     console.log(`[email:dry-run] to=${recipient} subject="${subject}"`);
@@ -97,18 +98,18 @@ function sendWelcomeEmail({ to, username, bonusAmountLabel }) {
        </div>`
     : '';
   const html = wrapTemplate(
-    'Bem-vindo ao Orbia Casino',
+    'Bem-vindo ao XPlay Orbia',
     'Sua conta foi criada com sucesso.',
     `<h1 style="margin:0 0 12px;font-size:22px;color:#ffd363;">Bem-vindo, ${safeUser}!</h1>
      <p style="margin:0 0 14px;font-size:15px;line-height:1.55;color:#cbd5e1;">
-       Sua conta no <strong>Orbia Casino</strong> está pronta. Explore 12 slots de estúdio em alta definição e 5 jogos originais verificáveis com Provably Fair.
+       Sua conta no <strong>XPlay Orbia</strong> está pronta. Explore os 12 slots premium em alta definição, gire a Roleta Diária e convide amigos no Indique e Ganhe.
      </p>
      ${bonusBlock}
      <p style="margin:20px 0 0;text-align:center;">
-       <a href="${escapeHtml(config.APP_URL)}" style="display:inline-block;padding:13px 26px;border-radius:12px;background:linear-gradient(135deg,#ffd363,#cf8a05);color:#0b0d12;font-weight:800;text-decoration:none;font-size:15px;">Entrar no Cassino →</a>
+       <a href="${escapeHtml(config.APP_URL)}" style="display:inline-block;padding:13px 26px;border-radius:12px;background:linear-gradient(135deg,#ffd363,#cf8a05);color:#0b0d12;font-weight:800;text-decoration:none;font-size:15px;">Entrar no XPlay →</a>
      </p>`
   );
-  return sendEmail({ to, subject: 'Bem-vindo ao Orbia Casino!', html });
+  return sendEmail({ to, subject: 'Bem-vindo ao XPlay Orbia!', html });
 }
 
 function sendDepositConfirmedEmail({ to, username, paidLabel, bonusLabel, newBalanceLabel }) {
@@ -132,7 +133,40 @@ function sendDepositConfirmedEmail({ to, username, paidLabel, bonusLabel, newBal
        <a href="${escapeHtml(config.APP_URL)}/#/slots" style="display:inline-block;padding:13px 26px;border-radius:12px;background:linear-gradient(135deg,#34d399,#059669);color:#04130d;font-weight:800;text-decoration:none;font-size:15px;">Jogar Agora →</a>
      </p>`
   );
-  return sendEmail({ to, subject: 'Seus créditos Orbia Casino foram confirmados!', html });
+  return sendEmail({ to, subject: 'Seus créditos XPlay Orbia foram confirmados!', html });
+}
+
+function sendWithdrawStatusEmail({ to, username, status, amountLabel, destination, reason }) {
+  const safeUser = escapeHtml(username);
+  const safeAmt = escapeHtml(amountLabel);
+  const safeDest = escapeHtml(destination || '');
+  const safeReason = escapeHtml(reason || '');
+
+  let subject = `Atualização de saque XPlay Orbia (${amountLabel})`;
+  let heading = 'Solicitação de saque recebida';
+  let color = '#ffd363';
+  let message = `Recebemos sua solicitação de saque de <strong>${safeAmt}</strong> para <code>${safeDest}</code>. Ela está em validação manual pela nossa equipe.`;
+
+  if (status === 'approved') {
+    subject = `Saque aprovado! (${amountLabel})`;
+    heading = 'Saque aprovado e pago!';
+    color = '#34d399';
+    message = `Sua solicitação de saque de <strong>${safeAmt}</strong> foi aprovada após validação KYC e encaminhada para <code>${safeDest}</code>.`;
+  } else if (status === 'rejected') {
+    subject = `Saque devolvido ao saldo (${amountLabel})`;
+    heading = 'Saque não aprovado — valor estornado';
+    color = '#f87171';
+    message = `Sua solicitação de saque de <strong>${safeAmt}</strong> não foi aprovada${safeReason ? ` (${safeReason})` : ''}. O valor total já retornou ao seu saldo.`;
+  }
+
+  const html = wrapTemplate(
+    heading,
+    `Status do saque: ${amountLabel}`,
+    `<h1 style="margin:0 0 12px;font-size:21px;color:${color};">${heading}</h1>
+     <p style="margin:0 0 14px;font-size:15px;line-height:1.55;color:#cbd5e1;">Olá, <strong>${safeUser}</strong>.</p>
+     <p style="margin:0 0 14px;font-size:15px;line-height:1.55;color:#cbd5e1;">${message}</p>`
+  );
+  return sendEmail({ to, subject, html });
 }
 
 function sendPasswordResetEmail({ to, username, code }) {
@@ -152,12 +186,13 @@ function sendPasswordResetEmail({ to, username, code }) {
        Se você não solicitou essa alteração, pode ignorar este e-mail com segurança.
      </p>`
   );
-  return sendEmail({ to, subject: `Seu código Orbia Casino: ${code}`, html });
+  return sendEmail({ to, subject: `Seu código XPlay Orbia: ${code}`, html });
 }
 
 module.exports = {
   sendEmail,
   sendWelcomeEmail,
   sendDepositConfirmedEmail,
+  sendWithdrawStatusEmail,
   sendPasswordResetEmail,
 };

@@ -117,6 +117,13 @@ router.post('/payments/withdraw', authenticate, payLimiter, (req, res) => {
       amountCents,
       method: req.body?.method ? String(req.body.method) : undefined,
       destination: req.body?.destination,
+      kyc: {
+        fullName: req.body?.fullName || req.body?.kyc?.fullName,
+        cpf: req.body?.cpf || req.body?.kyc?.cpf,
+        email: req.body?.email || req.body?.kyc?.email,
+        address: req.body?.address || req.body?.kyc?.address,
+        whatsapp: req.body?.whatsapp || req.body?.kyc?.whatsapp,
+      },
     });
     res.status(201).json({ ok: true, ...out });
   } catch (err) {
@@ -150,8 +157,58 @@ router.get('/payments', authenticate, (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// Provider Webhooks (real HMAC verification)
+// Provider Webhooks (real HMAC verification + MisticPay server re-check)
 // ---------------------------------------------------------------------------
+router.post('/webhooks/misticpay', async (req, res) => {
+  const event = req.body || {};
+  const tid = String(
+    event.transactionId || event.id || event.data?.transactionId || event.data?.id || ''
+  ).trim();
+  if (!tid) {
+    return res.status(400).json({ error: 'transactionId_ausente' });
+  }
+  try {
+    const db = getDb();
+    const row = db
+      .prepare("SELECT * FROM payments WHERE provider = 'misticpay' AND external_reference = ?")
+      .get(tid);
+    if (!row) {
+      return res.status(200).json({ received: true, ignored: 'referencia_nao_encontrada' });
+    }
+
+    // MisticPay has no documented webhook signature: ALWAYS re-confirm via /transactions/check
+    const check = await payments.PROVIDERS.misticpay.checkPaymentStatus(tid);
+    if (check.status === 'completed') {
+      if (check.valueCents && Math.abs(check.valueCents - row.amount_cents) > 1) {
+        console.warn(`[webhooks/misticpay] valor divergente tx=${tid} esperado=${row.amount_cents} recebido=${check.valueCents}`);
+        return res.status(200).json({ received: true, ignored: 'valor_divergente' });
+      }
+      const out = payments.confirmPaymentById({
+        paymentId: row.id,
+        eventId: `misticpay-paid-${tid}`,
+        rawPayload: { webhook: event, verified: check.raw || null },
+      });
+      return res.json({ received: true, verifiedStatus: 'completed', alreadyProcessed: out.alreadyProcessed });
+    }
+
+    if (check.status === 'rejected' || check.status === 'refunded') {
+      payments.markPaymentStatusByReference({
+        provider: 'misticpay',
+        externalReference: tid,
+        targetStatus: check.status,
+        eventId: `misticpay-${check.status}-${tid}`,
+        rawPayload: { webhook: event, verified: check.raw || null },
+      });
+      return res.json({ received: true, verifiedStatus: check.status });
+    }
+
+    return res.json({ received: true, verifiedStatus: check.status || 'pending' });
+  } catch (err) {
+    console.error('[webhooks/misticpay]', err);
+    return res.status(502).json({ error: 'reconfirmacao_falhou' });
+  }
+});
+
 router.post('/webhooks/stripe', (req, res) => {
   const sig = req.headers['stripe-signature'];
   const check = payments.PROVIDERS.stripe.verifyWebhookSignature(req.rawBody, sig);

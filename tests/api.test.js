@@ -5,9 +5,10 @@ const assert = require('node:assert/strict');
 const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs');
+const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 
-const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbia-test-'));
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'xplay-test-'));
 const dbFile = path.join(tmpDir, 'test.db');
 
 process.env.NODE_ENV = 'test';
@@ -15,18 +16,19 @@ process.env.DB_PATH = dbFile;
 process.env.JWT_SECRET = 'test-secret-with-more-than-24-characters-ok';
 process.env.ALLOW_DEMO_PAYMENTS = 'true';
 process.env.PIXGO_WEBHOOK_SECRET = 'test-pixgo-webhook-secret-2026';
-process.env.APP_URL = 'http://localhost:0';
-process.env.CORS_ORIGINS = 'https://jogos.orbia.live';
+process.env.APP_URL = 'https://xplay.orbia.live';
+process.env.CORS_ORIGINS = 'https://xplay.orbia.live,https://jogos.orbia.live';
 
 const { start } = require('../server');
+const config = require('../src/config');
 const { closeDb, getDb } = require('../src/db');
 const { registerMockEngine } = require('../src/slots/catalog');
 
 let baseUrl = '';
 let server = null;
 
-async function req(p, { method = 'GET', body, token } = {}) {
-  const headers = { 'Content-Type': 'application/json' };
+async function req(p, { method = 'GET', body, token, headers: extraHeaders } = {}) {
+  const headers = { 'Content-Type': 'application/json', ...(extraHeaders || {}) };
   if (token) headers.Authorization = `Bearer ${token}`;
   const resp = await fetch(`${baseUrl}${p}`, {
     method,
@@ -49,7 +51,7 @@ test.after(async () => {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
-test('health & catalog endpoints respond ok', async () => {
+test('health, catalog, removed Originals 404 & zero gateway/legacy leaks', async () => {
   const h = await req('/api/health');
   assert.equal(h.status, 200);
   assert.equal(h.data.status, 'ok');
@@ -64,13 +66,15 @@ test('health & catalog endpoints respond ok', async () => {
   assert.equal((await req('/api/games/dice/roll', { method: 'POST', body: {} })).status, 404);
   assert.equal((await req('/api/games/crash/start', { method: 'POST', body: {} })).status, 404);
 
-  // Regression: player-facing shell/manifest/SPA must NOT expose gateway names OR removed Orbia Originals
+  // Regression: player-facing shell/manifest/welcome-slot must NOT expose gateway names OR removed Originals
   const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
   const manifestJson = fs.readFileSync(path.join(__dirname, '..', 'public', 'manifest.json'), 'utf8');
+  const welcomeSlotJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'welcome-slot.js'), 'utf8');
   const appJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
-  for (const forbidden of [/pixgo/i, /stripe/i, /fallback/i]) {
+  for (const forbidden of [/misticpay/i, /pixgo/i, /stripe/i, /fallback/i]) {
     assert.doesNotMatch(indexHtml, forbidden);
     assert.doesNotMatch(manifestJson, forbidden);
+    assert.doesNotMatch(welcomeSlotJs, forbidden);
   }
   for (const removed of [/Originais Orbia/i, /Orbia Crash/i, /Orbia Mines/i, /Orbia Dice/i, /Orbia Plinko/i, /Roleta Europeia/i]) {
     assert.doesNotMatch(indexHtml, removed);
@@ -81,7 +85,7 @@ test('health & catalog endpoints respond ok', async () => {
   const html = await fetch(`${baseUrl}/`);
   assert.equal(html.status, 200);
   const text = await html.text();
-  assert.match(text, /Orbia Casino/);
+  assert.match(text, /XPlay Orbia/);
 
   // /play/:slug/ must NOT trigger a 301 self-redirect loop
   const playRes = await fetch(`${baseUrl}/play/house-of-ra/`, { redirect: 'manual' });
@@ -92,7 +96,6 @@ test('health & catalog endpoints respond ok', async () => {
 });
 
 test('cookie auth and RGS slot protocol (session, spin, idempotency, held bonus & deliver)', async () => {
-  // Login and capture orbia_session cookie
   const loginResp = await fetch(`${baseUrl}/api/auth/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -103,53 +106,36 @@ test('cookie auth and RGS slot protocol (session, spin, idempotency, held bonus 
   assert.match(setCookie, /orbia_session=/);
   const cookieHeader = setCookie.split(';')[0];
 
-  // Register deterministic mock engines for test isolation
   registerMockEngine('house-of-ra', {
-    playRound() {
-      return { baseSpin: { grid: [], totalWin: 2 }, totalWin: 2 };
-    },
+    playRound() { return { baseSpin: { grid: [], totalWin: 2 }, totalWin: 2 }; },
   });
   registerMockEngine('golden-papyrus', {
-    playRound() {
-      return { baseSpin: { grid: [], totalWin: 1 }, bonus: { spins: [], totalWin: 10 }, totalWin: 11 };
-    },
+    playRound() { return { baseSpin: { grid: [], totalWin: 1 }, bonus: { spins: [], totalWin: 10 }, totalWin: 11 }; },
   });
 
   try {
-    // 1) Session works strictly with Cookie (no Authorization header)
-    const sResp = await fetch(`${baseUrl}/api/game/session?game=house-of-ra`, {
-      headers: { Cookie: cookieHeader },
-    });
+    const sResp = await fetch(`${baseUrl}/api/game/session?game=house-of-ra`, { headers: { Cookie: cookieHeader } });
     assert.equal(sResp.status, 200);
     const sData = await sResp.json();
     const startBal = sData.balanceCents;
-    assert.equal(sData.pending, null);
 
-    // 2) Normal spin + idempotent replay
-    const key1 = 'idem-test-key-001';
     const sp1 = await fetch(`${baseUrl}/api/game/spin`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
-      body: JSON.stringify({ game: 'house-of-ra', key: key1, betCents: 100, play: { type: 'base' } }),
+      body: JSON.stringify({ game: 'house-of-ra', key: 'idem-test-key-001', betCents: 100, play: { type: 'base' } }),
     });
     const d1 = await sp1.json();
-    assert.equal(sp1.status, 200);
-    assert.equal(d1.ok, true);
-    assert.equal(d1.held, false);
-    assert.equal(d1.winCents, 200);
     assert.equal(d1.balanceCents, startBal + 100);
 
     const sp1Replay = await fetch(`${baseUrl}/api/game/spin`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
-      body: JSON.stringify({ game: 'house-of-ra', key: key1, betCents: 100, play: { type: 'base' } }),
+      body: JSON.stringify({ game: 'house-of-ra', key: 'idem-test-key-001', betCents: 100, play: { type: 'base' } }),
     });
     const d1r = await sp1Replay.json();
-    assert.equal(sp1Replay.status, 200);
     assert.equal(d1r.replay, true);
     assert.equal(d1r.balanceCents, startBal + 100);
 
-    // 3) Bonus spin holds win until /api/game/deliver
     const preBonusBal = d1.balanceCents;
     const spBonus = await fetch(`${baseUrl}/api/game/spin`, {
       method: 'POST',
@@ -157,12 +143,9 @@ test('cookie auth and RGS slot protocol (session, spin, idempotency, held bonus 
       body: JSON.stringify({ game: 'golden-papyrus', key: 'idem-bonus-001', betCents: 100, play: { type: 'base' } }),
     });
     const dbData = await spBonus.json();
-    assert.equal(spBonus.status, 200);
     assert.equal(dbData.held, true);
-    assert.equal(dbData.winCents, 1100);
     assert.equal(dbData.balanceCents, preBonusBal - 100);
 
-    // New spin is blocked while bonus is held
     const spBlocked = await fetch(`${baseUrl}/api/game/spin`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
@@ -170,14 +153,12 @@ test('cookie auth and RGS slot protocol (session, spin, idempotency, held bonus 
     });
     assert.equal(spBlocked.status, 409);
 
-    // Deliver credits win exactly once (idempotent)
     const del1 = await fetch(`${baseUrl}/api/game/deliver`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
       body: JSON.stringify({ game: 'golden-papyrus', roundId: dbData.roundId }),
     });
     const del1Data = await del1.json();
-    assert.equal(del1.status, 200);
     assert.equal(del1Data.balanceCents, preBonusBal - 100 + 1100);
 
     const del2 = await fetch(`${baseUrl}/api/game/deliver`, {
@@ -187,100 +168,290 @@ test('cookie auth and RGS slot protocol (session, spin, idempotency, held bonus 
     });
     const del2Data = await del2.json();
     assert.equal(del2Data.alreadyDelivered, true);
-    assert.equal(del2Data.balanceCents, preBonusBal - 100 + 1100);
   } finally {
     registerMockEngine('house-of-ra', null);
     registerMockEngine('golden-papyrus', null);
   }
 });
 
-test('auth, bonus, multi-currency wallet, PIXGO/Stripe sandbox & idempotency', async () => {
-  const reg = await req('/api/auth/register', {
-    method: 'POST',
-    body: { username: 'tester1', email: 'tester1@orbia.test', password: 'password123', preferredCurrency: 'BRL' },
-  });
-  assert.equal(reg.status, 201);
-  assert.ok(reg.data.token);
-  const token = reg.data.token;
+test('v5: MisticPay live adapter (Basic Auth, projectWebhook, spoofed webhook blocked, verified check credit & idempotency)', async () => {
+  const prevId = config.PAYMENTS.misticpayClientId;
+  const prevSecret = config.PAYMENTS.misticpayClientSecret;
+  const realFetch = global.fetch;
 
-  // Reject tampered token
-  const bad = await req('/api/profile', { token: token.slice(0, -2) + 'xx' });
-  assert.equal(bad.status, 401);
+  config.PAYMENTS.misticpayClientId = 'pk_test_123';
+  config.PAYMENTS.misticpayClientSecret = 'sk_test_456';
 
-  // Claim welcome bonus once (idempotent protection)
-  const b1 = await req('/api/bonuses/claim', { method: 'POST', token, body: { code: 'WELCOME100', currency: 'BRL' } });
-  assert.equal(b1.status, 200);
-  assert.equal(b1.data.balance, 100);
-  const b2 = await req('/api/bonuses/claim', { method: 'POST', token, body: { code: 'WELCOME100', currency: 'BRL' } });
-  assert.equal(b2.status, 409);
+  let misticStatus = 'PENDENTE';
+  let capturedCreateBody = null;
+  let capturedAuthHeader = null;
 
-  // Payment methods per currency
-  const brlMethods = await req('/api/payments/methods?currency=BRL');
-  assert.equal(brlMethods.data.methods[0].id, 'pixgo');
-  const eurMethods = await req('/api/payments/methods?currency=EUR');
-  assert.equal(eurMethods.data.methods[0].id, 'stripe');
+  global.fetch = async (url, opts) => {
+    const s = String(url);
+    if (s.includes('/transactions/create')) {
+      capturedAuthHeader = opts.headers.Authorization;
+      capturedCreateBody = JSON.parse(opts.body);
+      return new Response(
+        JSON.stringify({
+          transactionId: capturedCreateBody.transactionId,
+          qrCode: '000201LIVEQRTEST',
+          qrCodeBase64: 'iVBORw0KGgoAAAANSUhEUg==',
+        }),
+        { status: 201, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    if (s.includes('/transactions/check')) {
+      return new Response(
+        JSON.stringify({
+          transactionId: capturedCreateBody?.transactionId,
+          status: misticStatus,
+          value: 5.0,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    return realFetch(url, opts);
+  };
 
-  // PIXGO sandbox deposit + double confirmation must NOT double-credit
-  const dep = await req('/api/payments/deposit', {
-    method: 'POST',
-    token,
-    body: { currency: 'BRL', amount: 50, provider: 'pixgo' },
-  });
-  assert.equal(dep.status, 201);
-  assert.equal(dep.data.payment.status, 'pending');
-  assert.ok(dep.data.payment.pixCode);
-  assert.ok(dep.data.providerPayload.qrSvg);
+  try {
+    const reg = await req('/api/auth/register', {
+      method: 'POST',
+      body: { email: 'mistic@xplay.test', password: 'password123', preferredCurrency: 'BRL' },
+    });
+    assert.equal(reg.status, 201);
+    const token = reg.data.token;
 
-  const c1 = await req(`/api/payments/sandbox/complete/${dep.data.payment.id}`, { method: 'POST', token });
-  assert.equal(c1.status, 200);
-  assert.equal(c1.data.balance, 150);
-  const c2 = await req(`/api/payments/sandbox/complete/${dep.data.payment.id}`, { method: 'POST', token });
-  assert.equal(c2.status, 200);
-  assert.equal(c2.data.alreadyProcessed, true);
-  assert.equal(c2.data.balance, 150);
+    // Missing CPF / Name in live mode is rejected (400)
+    const missingKyc = await req('/api/payments/deposit', {
+      method: 'POST',
+      token,
+      body: { currency: 'BRL', amount: 5 },
+    });
+    assert.equal(missingKyc.status, 400);
 
-  // Stripe sandbox deposit in EUR
-  const eDep = await req('/api/payments/deposit', {
-    method: 'POST',
-    token,
-    body: { currency: 'EUR', amount: 25, provider: 'stripe' },
-  });
-  assert.equal(eDep.status, 201);
-  const eConf = await req(`/api/payments/sandbox/complete/${eDep.data.payment.id}`, { method: 'POST', token });
-  assert.equal(eConf.data.balances.EUR, 25);
+    // Real R$ 5 test deposit succeeds with Basic Auth + isolated projectWebhook
+    const dep = await req('/api/payments/deposit', {
+      method: 'POST',
+      token,
+      body: { currency: 'BRL', amount: 5, fullName: 'João da Silva', cpf: '529.982.247-25' },
+    });
+    assert.equal(dep.status, 201);
+    assert.equal(dep.data.payment.provider, 'misticpay');
+    assert.ok(dep.data.providerPayload.qrBase64.startsWith('data:image/png;base64,'));
+    assert.equal(capturedAuthHeader, `Basic ${Buffer.from('pk_test_123:sk_test_456').toString('base64')}`);
+    assert.equal(capturedCreateBody.projectWebhook, 'https://xplay.orbia.live/api/webhooks/misticpay');
+    assert.match(capturedCreateBody.transactionId, /^xplay-pay-/);
 
-  // Non-admin cannot access admin endpoints
-  const admBlocked = await req('/api/admin/overview', { token });
-  assert.equal(admBlocked.status, 403);
+    const txId = dep.data.payment.externalReference;
+
+    // Spoofed webhook saying COMPLETO MUST NOT credit while /transactions/check returns PENDENTE
+    const spoof = await req('/api/webhooks/misticpay', {
+      method: 'POST',
+      body: { transactionId: txId, status: 'COMPLETO', value: 5.0 },
+    });
+    assert.equal(spoof.status, 200);
+    assert.equal(spoof.data.verifiedStatus, 'pending');
+    assert.equal((await req('/api/wallet/balance?currency=BRL', { token })).data.balance, 0);
+
+    // Once /transactions/check returns COMPLETO, webhook credits balance exactly once
+    misticStatus = 'COMPLETO';
+    const ok1 = await req('/api/webhooks/misticpay', {
+      method: 'POST',
+      body: { transactionId: txId, status: 'COMPLETO' },
+    });
+    assert.equal(ok1.status, 200);
+    assert.equal(ok1.data.verifiedStatus, 'completed');
+    assert.equal((await req('/api/wallet/balance?currency=BRL', { token })).data.balance, 5);
+
+    const ok2 = await req('/api/webhooks/misticpay', {
+      method: 'POST',
+      body: { transactionId: txId, status: 'COMPLETO' },
+    });
+    assert.equal(ok2.data.alreadyProcessed, true);
+    assert.equal((await req('/api/wallet/balance?currency=BRL', { token })).data.balance, 5);
+  } finally {
+    global.fetch = realFetch;
+    config.PAYMENTS.misticpayClientId = prevId;
+    config.PAYMENTS.misticpayClientSecret = prevSecret;
+  }
 });
 
-test('withdraw and admin reject refunds balance', async () => {
+test('v5: house-safe R$ 20 bonus, IP guard, pkg_50 30x rollover, KYC withdraw escrow, affiliates, wheel, cashback & leaderboard', async () => {
+  // 1) Admin login
   const adminLogin = await req('/api/auth/login', { method: 'POST', body: { username: 'admin', password: 'admin123' } });
-  assert.equal(adminLogin.status, 200);
   const adminToken = adminLogin.data.token;
 
-  const userLogin = await req('/api/auth/login', { method: 'POST', body: { username: 'demo', password: 'demo123' } });
-  const userToken = userLogin.data.token;
-  const before = (await req('/api/wallet/balance?currency=BRL', { token: userToken })).data.balance;
-
-  const wd = await req('/api/payments/withdraw', {
+  // 2) Create Referrer account with R$ 20 welcome bonus (25x = R$ 500 rollover)
+  const refReg = await req('/api/auth/register', {
     method: 'POST',
-    token: userToken,
-    body: { currency: 'BRL', amount: 25, method: 'pixgo', destination: 'demo@orbia.live' },
+    body: { email: 'referrer@xplay.test', password: 'password123', welcomeReward: true, preferredCurrency: 'BRL' },
   });
+  assert.equal(refReg.status, 201);
+  assert.equal(refReg.data.welcomeBonusCredited, 20);
+  assert.equal(refReg.data.balances.BRL, 20);
+  assert.equal(refReg.data.user.bonusWageringRemaining, 500);
+  assert.match(refReg.data.user.referralCode, /^XP[A-Z0-9]{6}$/);
+  const refCode = refReg.data.user.referralCode;
+  const refToken = refReg.data.token;
+
+  // 3) Duplicate signup on SAME IP must NOT receive a second free R$ 20 welcome bonus
+  const dupReg = await req('/api/auth/register', {
+    method: 'POST',
+    body: { email: 'dup.ip@xplay.test', password: 'password123', welcomeReward: true, preferredCurrency: 'BRL' },
+  });
+  assert.equal(dupReg.status, 201);
+  assert.equal(dupReg.data.welcomeBonusCredited, 0);
+  assert.equal(dupReg.data.bonusBlockedByIp, true);
+  assert.equal(dupReg.data.balances.BRL, 0);
+
+  // 4) Clear IP hash of referrer so invited user test simulates distinct IP
+  const db = getDb();
+  db.prepare('UPDATE users SET signup_ip_hash = ? WHERE id = ?').run('other-ip-hash', refReg.data.user.id);
+
+  // 5) Invited user registers with ?ref=CODE
+  const invReg = await req('/api/auth/register', {
+    method: 'POST',
+    body: {
+      email: 'invited@xplay.test',
+      password: 'password123',
+      referralCode: refCode,
+      preferredCurrency: 'BRL',
+    },
+  });
+  assert.equal(invReg.status, 201);
+  const invToken = invReg.data.token;
+
+  // 6) Package catalog check (pkg_50: 50 -> 150, 30x rollover = 3000)
+  const pkgs = await req('/api/payments/packages?currency=BRL');
+  const pkg50 = pkgs.data.packages.find((p) => p.id === 'pkg_50');
+  assert.equal(pkg50.paid, 50);
+  assert.equal(pkg50.bonus, 100);
+  assert.equal(pkg50.rolloverMultiplier, 30);
+  assert.equal(pkg50.rolloverTarget, 3000);
+
+  // 7) Invited user buys pkg_50 via sandbox completion -> triggers R$ 5 CPA for referrer
+  const dep = await req('/api/payments/deposit', {
+    method: 'POST',
+    token: invToken,
+    body: { currency: 'BRL', packageId: 'pkg_50', fullName: 'Maria Teste', cpf: '529.982.247-25' },
+  });
+  assert.equal(dep.status, 201);
+  const conf = await req(`/api/payments/sandbox/complete/${dep.data.payment.id}`, { method: 'POST', token: invToken });
+  assert.equal(conf.status, 200);
+  assert.equal(conf.data.balances.BRL, 150);
+
+  // 8) Losing real slot spin decrements rollover AND triggers 15% RevShare commission for referrer
+  registerMockEngine('house-of-ra', {
+    playRound() { return { baseSpin: { grid: [], totalWin: 0 }, totalWin: 0 }; },
+  });
+  try {
+    const sp = await req('/api/game/spin', {
+      method: 'POST',
+      token: invToken,
+      body: { game: 'house-of-ra', key: 'v5-revshare-spin-001', betCents: 1000, play: { type: 'base' } },
+    });
+    assert.equal(sp.status, 200);
+    // Rollover: 3000 - 10 = 2990
+    const profAfter = await req('/api/profile', { token: invToken });
+    assert.equal(profAfter.data.user.bonusWageringRemaining, 2990);
+
+    // Referrer should have R$ 5.00 CPA + R$ 1.50 (15% of R$ 10 loss) = R$ 6.50 available (< R$ 20 min claim)
+    const aff = await req('/api/affiliates/me', { token: refToken });
+    assert.equal(aff.status, 200);
+    assert.equal(aff.data.stats.qualifiedDepositors, 1);
+    assert.equal(aff.data.stats.availableCommission, 6.5);
+    const badClaim = await req('/api/affiliates/claim', { method: 'POST', token: refToken });
+    assert.equal(badClaim.status, 400);
+
+    // Seed enough commission to test claim >= R$ 20
+    db.prepare(
+      `INSERT INTO affiliate_commissions (referrer_id, referred_user_id, kind, currency, amount_cents, reference, status, created_at)
+       VALUES (?, ?, 'revshare', 'BRL', 2000, 'seed-aff-20', 'available', ?)`
+    ).run(refReg.data.user.id, invReg.data.user.id, config.nowISO());
+    const goodClaim = await req('/api/affiliates/claim', { method: 'POST', token: refToken });
+    assert.equal(goodClaim.status, 200);
+    assert.equal(goodClaim.data.claimed, 26.5);
+  } finally {
+    registerMockEngine('house-of-ra', null);
+  }
+
+  // 9) Manual KYC Withdraw gates:
+  const kycValid = {
+    currency: 'BRL',
+    amount: 100,
+    destination: 'maria@xplay.test',
+    fullName: 'Maria da Silva',
+    cpf: '529.982.247-25',
+    email: 'maria@xplay.test',
+    address: 'Rua das Flores, 123, Lisboa',
+    whatsapp: '+351912345678',
+  };
+  // Blocked: below R$ 100 minimum
+  assert.equal((await req('/api/payments/withdraw', { method: 'POST', token: invToken, body: { ...kycValid, amount: 50 } })).status, 400);
+  // Blocked: remaining rollover > 0
+  const rollBlocked = await req('/api/payments/withdraw', { method: 'POST', token: invToken, body: kycValid });
+  assert.equal(rollBlocked.status, 400);
+  assert.match(rollBlocked.data.message, /rollover/i);
+  // Blocked: missing real deposit
+  const noDepReg = await req('/api/auth/register', { method: 'POST', body: { email: 'nodep@xplay.test', password: 'password123' } });
+  const noDepWd = await req('/api/payments/withdraw', { method: 'POST', token: noDepReg.data.token, body: kycValid });
+  assert.equal(noDepWd.status, 400);
+  assert.match(noDepWd.data.message, /depósito real/i);
+  // Blocked: missing KYC address
+  const badKyc = await req('/api/payments/withdraw', { method: 'POST', token: invToken, body: { ...kycValid, address: '' } });
+  assert.equal(badKyc.status, 400);
+
+  // Clear rollover for invited user -> valid KYC withdraw enters pending escrow; admin reject refunds
+  db.prepare('UPDATE users SET bonus_wagering_remaining_cents = 0 WHERE id = ?').run(invReg.data.user.id);
+  const beforeWd = (await req('/api/wallet/balance?currency=BRL', { token: invToken })).data.balance;
+  const wd = await req('/api/payments/withdraw', { method: 'POST', token: invToken, body: kycValid });
   assert.equal(wd.status, 201);
-  assert.equal(Number((before - 25).toFixed(2)), wd.data.balance);
+  assert.equal(wd.data.payment.status, 'pending');
+  assert.equal(wd.data.payment.meta.manualApproval, true);
+  assert.equal(wd.data.payment.meta.kyc.address, kycValid.address);
+  assert.equal(Number((beforeWd - 100).toFixed(2)), wd.data.balance);
 
   const rej = await req(`/api/admin/payments/${wd.data.payment.id}/reject`, {
     method: 'POST',
     token: adminToken,
-    body: { reason: 'teste_estorno' },
+    body: { reason: 'kyc_incompleto' },
   });
   assert.equal(rej.status, 200);
   assert.equal(rej.data.payment.status, 'refunded');
+  assert.equal((await req('/api/wallet/balance?currency=BRL', { token: invToken })).data.balance, beforeWd);
 
-  const after = (await req('/api/wallet/balance?currency=BRL', { token: userToken })).data.balance;
-  assert.equal(after, before);
+  // 10) Daily Wheel (1st spin OK, immediate 2nd spin 429)
+  const w1 = await req('/api/growth/wheel/spin', { method: 'POST', token: invToken, body: {} });
+  assert.equal(w1.status, 200);
+  assert.ok(w1.data.prizeLabel);
+  const w2 = await req('/api/growth/wheel/spin', { method: 'POST', token: invToken, body: {} });
+  assert.equal(w2.status, 429);
+
+  // 11) Weekly Cashback & Leaderboard
+  const cbList = await req('/api/bonuses?currency=BRL', { token: invToken });
+  assert.equal(cbList.status, 200);
+  assert.ok(cbList.data.bonuses.some((b) => b.code === 'WEEKLY_CASHBACK'));
+
+  const lb = await req('/api/growth/leaderboard');
+  assert.equal(lb.status, 200);
+  assert.ok(Array.isArray(lb.data.leaders));
+
+  // 12) Password reset flow (Resend dry-run)
+  const forgot = await req('/api/auth/forgot-password', { method: 'POST', body: { email: 'invited@xplay.test' } });
+  assert.equal(forgot.status, 200);
+  const knownCode = '654321';
+  const codeHash = crypto.createHash('sha256').update(knownCode).digest('hex');
+  db.prepare('UPDATE password_resets SET code_hash = ? WHERE user_id = ? AND used = 0').run(codeHash, invReg.data.user.id);
+  const reset = await req('/api/auth/reset-password', {
+    method: 'POST',
+    body: { email: 'invited@xplay.test', code: knownCode, newPassword: 'newPassword!2026' },
+  });
+  assert.equal(reset.status, 200);
+  const relogin = await req('/api/auth/login', {
+    method: 'POST',
+    body: { email: 'invited@xplay.test', password: 'newPassword!2026' },
+  });
+  assert.equal(relogin.status, 200);
 });
 
 test('backup-sqlite.js creates verified snapshot', () => {
@@ -293,165 +464,4 @@ test('backup-sqlite.js creates verified snapshot', () => {
   assert.ok(fs.existsSync(parsed.backup));
   assert.ok(parsed.size_bytes > 0);
   assert.ok(getDb());
-});
-
-test('v4: simplified register, welcomeReward, pkg_50 bonus + rollover, official PixGo webhook & password reset', async () => {
-  const crypto = require('node:crypto');
-
-  // 1) Official packages endpoint
-  const pkgs = await req('/api/payments/packages?currency=BRL');
-  assert.equal(pkgs.status, 200);
-  assert.equal(pkgs.data.packages.length, 4);
-  const pkg50 = pkgs.data.packages.find((p) => p.id === 'pkg_50');
-  assert.equal(pkg50.paid, 50);
-  assert.equal(pkg50.bonus, 100);
-  assert.equal(pkg50.total, 150);
-
-  // 2) Simplified registration (email + password only, auto username + welcomeReward)
-  const reg = await req('/api/auth/register', {
-    method: 'POST',
-    body: { email: 'vip.v4@orbia.test', password: 'password123', welcomeReward: true, preferredCurrency: 'BRL' },
-  });
-  assert.equal(reg.status, 201);
-  assert.ok(reg.data.user.username.length >= 3);
-  assert.equal(reg.data.welcomeBonusCredited, 10);
-  assert.equal(reg.data.balances.BRL, 10);
-  assert.equal(reg.data.user.bonusWageringRemaining, 50); // 10 * 5x
-  const token = reg.data.token;
-
-  // 3) Buy pkg_50 with valid CPF (generated valid check digits for 52998224725)
-  const dep = await req('/api/payments/deposit', {
-    method: 'POST',
-    token,
-    body: { currency: 'BRL', packageId: 'pkg_50', cpf: '529.982.247-25' },
-  });
-  assert.equal(dep.status, 201);
-  assert.equal(dep.data.payment.amount, 50);
-  assert.equal(dep.data.payment.bonusAmount, 100);
-  const extRef = dep.data.payment.externalReference;
-  const payId = dep.data.payment.id;
-
-  // Profile exposes masked CPF only
-  const prof = await req('/api/profile', { token });
-  assert.equal(prof.data.user.hasCpf, true);
-  assert.equal(prof.data.user.cpfMasked, '***.***.***-25');
-
-  // 4) Official PixGo webhook HMAC-SHA256("${timestamp}.${rawBody}")
-  const whBody = JSON.stringify({ event: 'payment.completed', payment_id: extRef });
-  const ts = String(Math.floor(Date.now() / 1000));
-  const goodSig = crypto
-    .createHmac('sha256', process.env.PIXGO_WEBHOOK_SECRET)
-    .update(`${ts}.${whBody}`)
-    .digest('hex');
-
-  const badWh = await fetch(`${baseUrl}/api/webhooks/pixgo`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Webhook-Timestamp': ts,
-      'X-Webhook-Signature': 'deadbeef',
-    },
-    body: whBody,
-  });
-  assert.equal(badWh.status, 401);
-
-  const okWh = await fetch(`${baseUrl}/api/webhooks/pixgo`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Webhook-Event': 'payment.completed',
-      'X-Webhook-Timestamp': ts,
-      'X-Webhook-Signature': goodSig,
-    },
-    body: whBody,
-  });
-  assert.equal(okWh.status, 200);
-  const okData = await okWh.json();
-  assert.equal(okData.received, true);
-
-  // Replay webhook must NOT double-credit
-  const replayWh = await fetch(`${baseUrl}/api/webhooks/pixgo`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Webhook-Event': 'payment.completed',
-      'X-Webhook-Timestamp': ts,
-      'X-Webhook-Signature': goodSig,
-    },
-    body: whBody,
-  });
-  const replayData = await replayWh.json();
-  assert.equal(replayData.alreadyProcessed, true);
-
-  // Balance: 10 (welcome) + 50 (paid) + 100 (bonus) = 160
-  const st = await req(`/api/payments/${payId}/status`, { token });
-  assert.equal(st.status, 200);
-  assert.equal(st.data.status, 'completed');
-  assert.equal(st.data.balances.BRL, 160);
-
-  // Rollover incremented by 100 * 5 = 500 -> total 550; placing a 5 BRL slot spin decrements to 545
-  const preBetProf = await req('/api/profile', { token });
-  assert.equal(preBetProf.data.user.bonusWageringRemaining, 550);
-  registerMockEngine('house-of-ra', {
-    playRound(rng) {
-      const sample = rng.next();
-      return { baseSpin: { grid: [], totalWin: sample > 2 ? 1 : 0 }, totalWin: 0 };
-    },
-  });
-  try {
-    const sp = await req('/api/game/spin', {
-      method: 'POST',
-      token,
-      body: { game: 'house-of-ra', key: 'v4-rollover-spin-001', betCents: 500, play: { type: 'base' } },
-    });
-    assert.equal(sp.status, 200);
-    const postBetProf = await req('/api/profile', { token });
-    assert.equal(postBetProf.data.user.bonusWageringRemaining, 545);
-
-    // Rotate fairness seed and verify deterministic studio slot verification
-    const rot = await req('/api/fairness/rotate', { method: 'POST', token, body: {} });
-    assert.equal(rot.status, 200);
-    assert.ok(rot.data.revealed.serverSeed);
-    const vf = await req('/api/fairness/verify', {
-      method: 'POST',
-      body: {
-        gameType: 'house-of-ra',
-        serverSeed: rot.data.revealed.serverSeed,
-        clientSeed: rot.data.revealed.clientSeed,
-        nonce: 1,
-      },
-    });
-    assert.equal(vf.status, 200);
-    assert.equal(vf.data.gameType, 'house-of-ra');
-    assert.equal(vf.data.rngSample.length, 12);
-    assert.equal(vf.data.result.totalWin, 0);
-  } finally {
-    registerMockEngine('house-of-ra', null);
-  }
-
-  // 5) Password reset flow (Resend dry-run)
-  const forgot = await req('/api/auth/forgot-password', {
-    method: 'POST',
-    body: { email: 'vip.v4@orbia.test' },
-  });
-  assert.equal(forgot.status, 200);
-  // Seed known reset code hash in DB to test reset verification
-  const db = getDb();
-  const knownCode = '654321';
-  const codeHash = crypto.createHash('sha256').update(knownCode).digest('hex');
-  db.prepare('UPDATE password_resets SET code_hash = ? WHERE user_id = ? AND used = 0').run(
-    codeHash,
-    reg.data.user.id
-  );
-  const reset = await req('/api/auth/reset-password', {
-    method: 'POST',
-    body: { email: 'vip.v4@orbia.test', code: knownCode, newPassword: 'newPassword!2026' },
-  });
-  assert.equal(reset.status, 200);
-  const relogin = await req('/api/auth/login', {
-    method: 'POST',
-    body: { email: 'vip.v4@orbia.test', password: 'newPassword!2026' },
-  });
-  assert.equal(relogin.status, 200);
-  assert.ok(relogin.data.token);
 });

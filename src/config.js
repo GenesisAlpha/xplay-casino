@@ -40,13 +40,15 @@ const CURRENCY_CONFIG = {
     code: 'BRL',
     symbol: 'R$',
     label: 'Real Brasileiro',
-    minDepositCents: 1000,    // R$ 10,00
+    minDepositCents: Number.parseInt(process.env.MIN_DEPOSIT_BRL_CENTS || '100', 10),   // R$ 1,00 (permite teste real)
     maxDepositCents: 5000000, // R$ 50.000,00
-    minWithdrawCents: 2000,   // R$ 20,00
+    minWithdrawCents: Number.parseInt(process.env.MIN_WITHDRAW_BRL_CENTS || '10000', 10), // R$ 100,00
     maxWithdrawCents: 2500000,// R$ 25.000,00
     minBetCents: 50,          // R$ 0,50
     maxBetCents: 1000000,     // R$ 10.000,00
-    welcomeBonusCents: 10000, // R$ 100,00
+    welcomeBonusCents: 2000,  // R$ 20,00
+    welcomeRolloverMultiplier: 25,
+    minRealDepositForWithdrawCents: 1000, // R$ 10,00
     eurRate: 0.16,
   },
   EUR: {
@@ -55,11 +57,13 @@ const CURRENCY_CONFIG = {
     label: 'Euro',
     minDepositCents: 500,     // € 5,00
     maxDepositCents: 1000000, // € 10.000,00
-    minWithdrawCents: 1000,   // € 10,00
+    minWithdrawCents: Number.parseInt(process.env.MIN_WITHDRAW_EUR_CENTS || '2500', 10), // € 25,00
     maxWithdrawCents: 500000, // € 5.000,00
     minBetCents: 10,          // € 0,10
     maxBetCents: 200000,      // € 2.000,00
-    welcomeBonusCents: 2000,  // € 20,00
+    welcomeBonusCents: 500,   // € 5,00
+    welcomeRolloverMultiplier: 25,
+    minRealDepositForWithdrawCents: 500, // € 5,00
     eurRate: 1.0,
   },
 };
@@ -132,6 +136,10 @@ module.exports = {
     stripePublicKey: process.env.STRIPE_PUBLIC_KEY || '',
     stripeSecretKey: process.env.STRIPE_SECRET_KEY || '',
     stripeWebhookSecret: process.env.STRIPE_WEBHOOK_SECRET || '',
+    misticpayBaseUrl: (process.env.MISTICPAY_BASE_URL || 'https://api.misticpay.com/api').replace(/\/+$/, ''),
+    misticpayClientId: process.env.MISTICPAY_CLIENT_ID || '',
+    misticpayClientSecret: process.env.MISTICPAY_CLIENT_SECRET || '',
+    misticpayWebhookUrl: (process.env.MISTICPAY_WEBHOOK_URL || '').trim(),
     pixgoApiUrl: (process.env.PIXGO_API_URL || 'https://pixgo.org/api/v1').replace(/\/+$/, ''),
     pixgoApiKey: process.env.PIXGO_API_KEY || '',
     pixgoWebhookSecret: process.env.PIXGO_WEBHOOK_SECRET || '',
@@ -144,7 +152,7 @@ module.exports = {
   },
   RESEND: {
     apiKey: process.env.RESEND_API_KEY || '',
-    from: process.env.RESEND_FROM || 'Orbia Casino <noreply@orbia.live>',
+    from: process.env.RESEND_FROM || process.env.EMAIL_FROM || 'XPlay Orbia <noreply@orbia.live>',
   },
   normalizeCurrency,
   parsePagination,

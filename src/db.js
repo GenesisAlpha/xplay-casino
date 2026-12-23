@@ -224,9 +224,35 @@ function initSchema(db) {
     );
 
     CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets(user_id, used, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS affiliate_commissions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      referrer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      referred_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK(kind IN ('cpa','revshare')),
+      currency TEXT NOT NULL DEFAULT 'BRL',
+      amount_cents INTEGER NOT NULL,
+      reference TEXT UNIQUE NOT NULL,
+      status TEXT NOT NULL DEFAULT 'available' CHECK(status IN ('available','claimed')),
+      created_at TEXT NOT NULL,
+      claimed_at TEXT
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_aff_comm_referrer ON affiliate_commissions(referrer_id, status);
+
+    CREATE TABLE IF NOT EXISTS daily_wheel_spins (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      prize_label TEXT NOT NULL,
+      currency TEXT NOT NULL DEFAULT 'BRL',
+      amount_cents INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_wheel_spins_user ON daily_wheel_spins(user_id, created_at DESC);
   `);
 
-  // Idempotent column migrations for existing v1/v2/v3 databases
+  // Idempotent column migrations for existing v1/v2/v3/v4 databases
   addColumnIfMissing(db, 'users', 'preferred_currency', "TEXT NOT NULL DEFAULT 'BRL'");
   addColumnIfMissing(db, 'users', 'vip_xp', 'INTEGER NOT NULL DEFAULT 0');
   addColumnIfMissing(db, 'users', 'welcome_bonus_claimed', 'INTEGER NOT NULL DEFAULT 0');
@@ -234,6 +260,15 @@ function initSchema(db) {
   addColumnIfMissing(db, 'users', 'full_name', 'TEXT');
   addColumnIfMissing(db, 'users', 'cpf', 'TEXT');
   addColumnIfMissing(db, 'users', 'bonus_wagering_remaining_cents', 'INTEGER NOT NULL DEFAULT 0');
+  addColumnIfMissing(db, 'users', 'address', 'TEXT');
+  addColumnIfMissing(db, 'users', 'whatsapp', 'TEXT');
+  addColumnIfMissing(db, 'users', 'referral_code', 'TEXT');
+  addColumnIfMissing(db, 'users', 'referred_by', 'INTEGER');
+  addColumnIfMissing(db, 'users', 'signup_ip_hash', 'TEXT');
+  addColumnIfMissing(db, 'users', 'last_wheel_spin_at', 'TEXT');
+
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_referral_code ON users(referral_code) WHERE referral_code IS NOT NULL');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_users_referred_by ON users(referred_by)');
 
   addColumnIfMissing(db, 'transactions', 'currency', "TEXT NOT NULL DEFAULT 'EUR'");
   addColumnIfMissing(db, 'transactions', 'metadata', 'TEXT');
@@ -270,6 +305,14 @@ function initSchema(db) {
   db.prepare("INSERT OR IGNORE INTO schema_migrations(name) VALUES ('orbia-v2-multicurrency')").run();
   db.prepare("INSERT OR IGNORE INTO schema_migrations(name) VALUES ('orbia-v3-slot-rgs')").run();
   db.prepare("INSERT OR IGNORE INTO schema_migrations(name) VALUES ('orbia-v4-credits-pixgo-resend')").run();
+  db.prepare("INSERT OR IGNORE INTO schema_migrations(name) VALUES ('orbia-v5-xplay-growth-kyc')").run();
+
+  // Backfill referral codes for existing users
+  const missingRefs = db.prepare('SELECT id FROM users WHERE referral_code IS NULL').all();
+  for (const row of missingRefs) {
+    const code = generateReferralCode(db);
+    db.prepare('UPDATE users SET referral_code = ? WHERE id = ?').run(code, row.id);
+  }
 
   // Seed initial accounts only if the database is completely empty
   const count = db.prepare('SELECT COUNT(*) AS n FROM users').get();
@@ -425,6 +468,53 @@ function recordTransaction(
     );
 }
 
+function generateReferralCode(db = getDb()) {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  for (let attempt = 0; attempt < 25; attempt++) {
+    let suffix = '';
+    const bytes = crypto.randomBytes(6);
+    for (let i = 0; i < 6; i++) suffix += alphabet[bytes[i] % alphabet.length];
+    const code = `XP${suffix}`;
+    const exists = db.prepare('SELECT id FROM users WHERE referral_code = ?').get(code);
+    if (!exists) return code;
+  }
+  return `XP${Date.now().toString(36).toUpperCase().slice(-6)}`;
+}
+
+function getUserRealDepositedCents(userId, currency = 'BRL', db = getDb()) {
+  const curr = config.normalizeCurrency(currency, 'BRL');
+  const row = db
+    .prepare(
+      `SELECT COALESCE(SUM(amount_cents), 0) AS total_cents
+       FROM transactions
+       WHERE user_id = ? AND currency = ? AND type = 'deposit' AND status = 'completed'`
+    )
+    .get(userId, curr);
+  return Number(row ? row.total_cents : 0);
+}
+
+function getUserWeeklyRealNetLossCents(userId, currency = 'BRL', sinceIso, db = getDb()) {
+  const curr = config.normalizeCurrency(currency, 'BRL');
+  const depRow = db
+    .prepare(
+      `SELECT COALESCE(SUM(amount_cents), 0) AS deps
+       FROM transactions
+       WHERE user_id = ? AND currency = ? AND type = 'deposit' AND status = 'completed' AND created_at >= ?`
+    )
+    .get(userId, curr, sinceIso);
+  const betRow = db
+    .prepare(
+      `SELECT COALESCE(SUM(stake_cents), 0) AS wagered, COALESCE(SUM(payout_cents), 0) AS payout
+       FROM bets
+       WHERE user_id = ? AND currency = ? AND created_at >= ?`
+    )
+    .get(userId, curr, sinceIso);
+  const realDeps = Number(depRow?.deps || 0);
+  const netLoss = Number(betRow?.wagered || 0) - Number(betRow?.payout || 0);
+  if (realDeps <= 0 || netLoss <= 0) return 0;
+  return Math.min(realDeps, netLoss);
+}
+
 function addVipXp(userId, stakeCents, currency = 'BRL', db = getDb()) {
   const cfg = config.CURRENCY_CONFIG[config.normalizeCurrency(currency, 'BRL')];
   const eurEquivCents = Math.max(1, Math.round(stakeCents * cfg.eurRate));
@@ -472,6 +562,9 @@ module.exports = {
   recordTransaction,
   addVipXp,
   decrementBonusWagering,
+  generateReferralCode,
+  getUserRealDepositedCents,
+  getUserWeeklyRealNetLossCents,
   getVipTier,
   hasColumn,
 };

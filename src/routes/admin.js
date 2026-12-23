@@ -125,14 +125,23 @@ router.get('/admin/payments', (req, res) => {
     const { limit, offset } = config.parsePagination(req.query, 50, 200);
     const rows = db
       .prepare(
-        `SELECT p.*, u.username
+        `SELECT p.*, u.username, u.email AS user_email, u.bonus_wagering_remaining_cents,
+                (SELECT COALESCE(SUM(t.amount_cents), 0) FROM transactions t WHERE t.user_id = u.id AND t.currency = 'BRL' AND t.type = 'deposit' AND t.status = 'completed') AS real_dep_brl_cents,
+                (SELECT COALESCE(SUM(t.amount_cents), 0) FROM transactions t WHERE t.user_id = u.id AND t.currency = 'EUR' AND t.type = 'deposit' AND t.status = 'completed') AS real_dep_eur_cents
          FROM payments p JOIN users u ON u.id = p.user_id
          ORDER BY CASE WHEN p.status = 'pending' THEN 0 ELSE 1 END, p.id DESC
          LIMIT ? OFFSET ?`
       )
       .all(limit, offset);
     res.json({
-      payments: rows.map((r) => ({ ...payments.serializePayment(r), username: r.username })),
+      payments: rows.map((r) => ({
+        ...payments.serializePayment(r),
+        username: r.username,
+        userEmail: r.user_email,
+        bonusWageringRemaining: config.centsToUnits(Number(r.bonus_wagering_remaining_cents || 0)),
+        realDepositedBRL: config.centsToUnits(Number(r.real_dep_brl_cents || 0)),
+        realDepositedEUR: config.centsToUnits(Number(r.real_dep_eur_cents || 0)),
+      })),
       limit,
       offset,
     });

@@ -1,21 +1,33 @@
 'use strict';
 
 const config = require('../config');
-const { getDb, withTransaction, getBalance, getAllBalances, recordTransaction } = require('../db');
-const { sendDepositConfirmedEmail } = require('../email/resend');
+const {
+  getDb,
+  withTransaction,
+  getBalance,
+  getAllBalances,
+  recordTransaction,
+  getUserRealDepositedCents,
+} = require('../db');
+const { sendDepositConfirmedEmail, sendWithdrawStatusEmail } = require('../email/resend');
+const { evaluateFraudRisk } = require('../routes/llm');
 const { getPackageById } = require('./packages');
+const misticpay = require('./providers/misticpay');
 const stripe = require('./providers/stripe');
 const pixgo = require('./providers/pixgo');
 const { cryptoUsdt, pixManual, sepaManual, demoInstant } = require('./providers/fallback');
 
 const PROVIDERS = {
-  stripe,
+  misticpay,
   pixgo,
+  stripe,
   crypto_usdt: cryptoUsdt,
   pix_manual: pixManual,
   sepa_manual: sepaManual,
   demo_instant: demoInstant,
 };
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function fmtEmailMoney(cents, currency) {
   const curr = currency === 'EUR' ? 'EUR' : 'BRL';
@@ -23,13 +35,26 @@ function fmtEmailMoney(cents, currency) {
   return new Intl.NumberFormat(locale, { style: 'currency', currency: curr }).format(cents / 100);
 }
 
+/**
+ * Returns customer-facing payment methods.
+ * Deduplicates MisticPay + PixGo in BRL so players see a single "PIX Instantâneo" option
+ * (highest-priority live provider), while the backend fallback chain keeps both.
+ */
 function getMethodsForCurrency(currency) {
   const curr = config.normalizeCurrency(currency, 'BRL');
-  const list = Object.values(PROVIDERS)
+  const rawList = Object.values(PROVIDERS)
     .map((p) => p.getMetadata())
     .filter((m) => m.currencies.includes(curr) && m.status !== 'unavailable')
-    .sort((a, b) => (a.priority[curr] || 99) - (b.priority[curr] || 99))
-    .map((m) => ({
+    .sort((a, b) => (a.priority[curr] || 99) - (b.priority[curr] || 99));
+
+  let seenPrimaryPix = false;
+  const deduped = [];
+  for (const m of rawList) {
+    if (curr === 'BRL' && (m.id === 'misticpay' || m.id === 'pixgo')) {
+      if (seenPrimaryPix) continue;
+      seenPrimaryPix = true;
+    }
+    deduped.push({
       id: m.id,
       name: m.name,
       shortName: m.shortName,
@@ -39,8 +64,9 @@ function getMethodsForCurrency(currency) {
       feeLabel: m.feeLabel,
       role: m.role,
       description: m.description,
-    }));
-  return list;
+    });
+  }
+  return deduped;
 }
 
 function getAllProvidersHealth() {
@@ -52,12 +78,18 @@ function getAllProvidersHealth() {
 
 function getProviderChain(currency, preferredProviderId) {
   const curr = config.normalizeCurrency(currency, 'BRL');
-  const available = getMethodsForCurrency(curr).map((m) => PROVIDERS[m.id]).filter(Boolean);
+  const available = Object.values(PROVIDERS)
+    .map((p) => p.getMetadata())
+    .filter((m) => m.currencies.includes(curr) && m.status !== 'unavailable')
+    .sort((a, b) => (a.priority[curr] || 99) - (b.priority[curr] || 99))
+    .map((m) => PROVIDERS[m.id])
+    .filter(Boolean);
+
   if (!preferredProviderId) return available;
   const preferred = PROVIDERS[preferredProviderId];
   if (!preferred) return available;
   const meta = preferred.getMetadata();
-  if (!meta.currencies.includes(curr)) return available;
+  if (!meta.currencies.includes(curr) || meta.status === 'unavailable') return available;
   return [preferred, ...available.filter((p) => p.PROVIDER_ID !== preferred.PROVIDER_ID)];
 }
 
@@ -183,7 +215,7 @@ async function initiateDeposit({ user, currency, amountCents, preferredProvider,
     packageTitle: pkg ? pkg.title : undefined,
     bonusCents: pkg ? pkg.bonusCents : 0,
     totalCents: pkg ? pkg.totalCents : effectiveAmountCents,
-    rolloverMultiplier: pkg ? pkg.rolloverMultiplier : 0,
+    rolloverMultiplier: pkg ? pkg.rolloverMultiplier : 1,
     qrImageUrl: providerPayload.qrImageUrl || undefined,
   };
 
@@ -254,7 +286,9 @@ function serializePayment(row) {
 }
 
 function confirmPaymentById({ paymentId, eventId = null, rawPayload = null }) {
-  let notifyEmail = null;
+  let depositNotifyEmail = null;
+  let withdrawNotifyEmail = null;
+
   const result = withTransaction((db) => {
     const payment = db.prepare('SELECT * FROM payments WHERE id = ?').get(paymentId);
     if (!payment) {
@@ -300,12 +334,14 @@ function confirmPaymentById({ paymentId, eventId = null, rawPayload = null }) {
 
     db.prepare("UPDATE payments SET status = 'completed', updated_at = ? WHERE id = ?").run(now, payment.id);
 
-    let bonusCents = 0;
-    if (payment.type === 'deposit') {
-      const curr = config.normalizeCurrency(payment.currency, 'BRL');
-      let meta = {};
-      try { meta = payment.metadata_json ? JSON.parse(payment.metadata_json) : {}; } catch (_) {}
+    let meta = {};
+    try { meta = payment.metadata_json ? JSON.parse(payment.metadata_json) : {}; } catch (_) {}
 
+    let bonusCents = 0;
+    const curr = config.normalizeCurrency(payment.currency, 'BRL');
+    const owner = db.prepare('SELECT id, username, email, referred_by FROM users WHERE id = ?').get(payment.user_id);
+
+    if (payment.type === 'deposit') {
       let newBalanceCents = getBalance(payment.user_id, curr, db) + payment.amount_cents;
       const friendlyLabel = PROVIDERS[payment.provider]?.getMetadata()?.shortName || 'Carteira';
       recordTransaction(
@@ -326,7 +362,7 @@ function confirmPaymentById({ paymentId, eventId = null, rawPayload = null }) {
 
       if (Number(meta.bonusCents) > 0) {
         bonusCents = Math.round(Number(meta.bonusCents));
-        const rolloverMult = Number(meta.rolloverMultiplier) > 0 ? Number(meta.rolloverMultiplier) : 5;
+        const rolloverMult = Number(meta.rolloverMultiplier) > 0 ? Number(meta.rolloverMultiplier) : 30;
         newBalanceCents += bonusCents;
         recordTransaction(
           payment.user_id,
@@ -346,11 +382,24 @@ function confirmPaymentById({ paymentId, eventId = null, rawPayload = null }) {
         db.prepare(
           'UPDATE users SET bonus_wagering_remaining_cents = bonus_wagering_remaining_cents + ? WHERE id = ?'
         ).run(bonusCents * rolloverMult, payment.user_id);
+      } else {
+        // 1x AML rollover on raw (non-package) deposits
+        db.prepare(
+          'UPDATE users SET bonus_wagering_remaining_cents = bonus_wagering_remaining_cents + ? WHERE id = ?'
+        ).run(payment.amount_cents, payment.user_id);
       }
 
-      const owner = db.prepare('SELECT username, email FROM users WHERE id = ?').get(payment.user_id);
+      // Affiliate CPA trigger (R$ 5,00 once when referred user deposits >= R$ 20,00 BRL)
+      if (owner && owner.referred_by && owner.referred_by !== owner.id && curr === 'BRL' && payment.amount_cents >= 2000) {
+        db.prepare(
+          `INSERT OR IGNORE INTO affiliate_commissions
+             (referrer_id, referred_user_id, kind, currency, amount_cents, reference, status, created_at)
+           VALUES (?, ?, 'cpa', 'BRL', 500, ?, 'available', ?)`
+        ).run(owner.referred_by, owner.id, `cpa-user-${owner.id}`, now);
+      }
+
       if (owner && owner.email) {
-        notifyEmail = {
+        depositNotifyEmail = {
           to: owner.email,
           username: owner.username,
           paidLabel: fmtEmailMoney(payment.amount_cents, curr),
@@ -358,6 +407,14 @@ function confirmPaymentById({ paymentId, eventId = null, rawPayload = null }) {
           newBalanceLabel: fmtEmailMoney(newBalanceCents, curr),
         };
       }
+    } else if (payment.type === 'withdraw' && owner && owner.email) {
+      withdrawNotifyEmail = {
+        to: owner.email,
+        username: owner.username,
+        status: 'approved',
+        amountLabel: fmtEmailMoney(payment.amount_cents, curr),
+        destination: meta.destination || '',
+      };
     }
 
     const updated = db.prepare('SELECT * FROM payments WHERE id = ?').get(payment.id);
@@ -371,9 +428,8 @@ function confirmPaymentById({ paymentId, eventId = null, rawPayload = null }) {
     };
   });
 
-  if (notifyEmail) {
-    sendDepositConfirmedEmail(notifyEmail).catch(() => {});
-  }
+  if (depositNotifyEmail) sendDepositConfirmedEmail(depositNotifyEmail).catch(() => {});
+  if (withdrawNotifyEmail) sendWithdrawStatusEmail(withdrawNotifyEmail).catch(() => {});
 
   return result;
 }
@@ -429,12 +485,21 @@ async function checkAndSyncPaymentStatus(paymentId, requestingUser) {
     throw Object.assign(new Error('acesso_negado'), { status: 403 });
   }
 
-  if (row.status === 'pending' && row.provider === 'pixgo' && row.external_reference && pixgo.getStatus() === 'live') {
-    const check = await pixgo.checkPaymentStatus(row.external_reference);
-    if (check.status === 'completed' || check.status === 'paid') {
+  if (row.status === 'pending' && row.external_reference) {
+    let check = null;
+    if (row.provider === 'misticpay' && misticpay.getStatus() === 'live') {
+      check = await misticpay.checkPaymentStatus(row.external_reference);
+      if (check.status === 'completed' && check.valueCents && Math.abs(check.valueCents - row.amount_cents) > 1) {
+        check = { status: 'pending', mismatch: true, raw: check.raw };
+      }
+    } else if (row.provider === 'pixgo' && pixgo.getStatus() === 'live') {
+      check = await pixgo.checkPaymentStatus(row.external_reference);
+    }
+
+    if (check && (check.status === 'completed' || check.status === 'paid')) {
       const confirmed = confirmPaymentById({
         paymentId: row.id,
-        eventId: `pixgo-poll-${row.external_reference}`,
+        eventId: `${row.provider}-poll-${row.external_reference}`,
         rawPayload: check.raw || { polled: true },
       });
       return {
@@ -445,20 +510,20 @@ async function checkAndSyncPaymentStatus(paymentId, requestingUser) {
         bonusCredited: confirmed.bonusCredited,
       };
     }
-    if (check.status === 'expired' || check.status === 'cancelled') {
+    if (check && (check.status === 'expired' || check.status === 'cancelled' || check.status === 'rejected')) {
       markPaymentStatusByReference({
-        provider: 'pixgo',
+        provider: row.provider,
         externalReference: row.external_reference,
         targetStatus: 'rejected',
-        eventId: `pixgo-poll-exp-${row.external_reference}`,
+        eventId: `${row.provider}-poll-exp-${row.external_reference}`,
         rawPayload: check.raw || { polled: true, status: check.status },
       });
-    } else if (check.status === 'refunded') {
+    } else if (check && check.status === 'refunded') {
       markPaymentStatusByReference({
-        provider: 'pixgo',
+        provider: row.provider,
         externalReference: row.external_reference,
         targetStatus: 'refunded',
-        eventId: `pixgo-poll-ref-${row.external_reference}`,
+        eventId: `${row.provider}-poll-ref-${row.external_reference}`,
         rawPayload: check.raw || { polled: true, status: check.status },
       });
     }
@@ -476,7 +541,9 @@ async function checkAndSyncPaymentStatus(paymentId, requestingUser) {
 }
 
 function rejectPaymentById(paymentId, reason = 'recusado_admin') {
-  return withTransaction((db) => {
+  let withdrawNotifyEmail = null;
+
+  const updatedPayment = withTransaction((db) => {
     const payment = db.prepare('SELECT * FROM payments WHERE id = ?').get(paymentId);
     if (!payment) throw Object.assign(new Error('pagamento_nao_encontrado'), { status: 404 });
     if (payment.status !== 'pending') throw Object.assign(new Error('pagamento_nao_pendente'), { status: 400 });
@@ -510,28 +577,51 @@ function rejectPaymentById(paymentId, reason = 'recusado_admin') {
         },
         db
       );
+      const owner = db.prepare('SELECT username, email FROM users WHERE id = ?').get(payment.user_id);
+      if (owner && owner.email) {
+        withdrawNotifyEmail = {
+          to: owner.email,
+          username: owner.username,
+          status: 'rejected',
+          amountLabel: fmtEmailMoney(payment.amount_cents, curr),
+          destination: meta.destination || '',
+          reason,
+        };
+      }
     }
 
     const updated = db.prepare('SELECT * FROM payments WHERE id = ?').get(payment.id);
     return serializePayment(updated);
   });
+
+  if (withdrawNotifyEmail) sendWithdrawStatusEmail(withdrawNotifyEmail).catch(() => {});
+  return updatedPayment;
 }
 
-function requestWithdraw({ user, currency, amountCents, method, destination }) {
+/**
+ * Manual KYC Withdrawal Escrow:
+ * - Strictly NEVER calls any automatic payout API.
+ * - Enforces min withdrawal (R$ 100 BRL / € 25 EUR), 1st real deposit gate, and 0 remaining rollover.
+ * - Collects & stores simplified KYC (fullName, CPF, email, address, whatsapp, PIX key).
+ * - Triggers non-blocking Qwen2.5-7b risk assessment for Admin review queue.
+ */
+function requestWithdraw({ user, currency, amountCents, method, destination, kyc = {} }) {
   const curr = config.normalizeCurrency(currency, 'BRL');
   const limits = config.CURRENCY_CONFIG[curr];
+
   if (!amountCents || amountCents < limits.minWithdrawCents) {
     throw Object.assign(new Error('valor_abaixo_minimo'), {
       status: 400,
-      message: `Saque mínimo em ${curr}: ${limits.symbol} ${config.centsToUnits(limits.minWithdrawCents).toFixed(2)}.`,
+      message: `Saque mínimo em ${curr}: ${limits.symbol} ${config.centsToUnits(limits.minWithdrawCents).toFixed(2).replace('.', ',')}.`,
     });
   }
   if (amountCents > limits.maxWithdrawCents) {
     throw Object.assign(new Error('valor_acima_maximo'), {
       status: 400,
-      message: `Saque máximo em ${curr}: ${limits.symbol} ${config.centsToUnits(limits.maxWithdrawCents).toFixed(2)}.`,
+      message: `Saque máximo em ${curr}: ${limits.symbol} ${config.centsToUnits(limits.maxWithdrawCents).toFixed(2).replace('.', ',')}.`,
     });
   }
+
   const dest = String(destination || '').trim();
   if (!dest || dest.length < 4 || dest.length > 160) {
     throw Object.assign(new Error('destino_invalido'), {
@@ -540,12 +630,59 @@ function requestWithdraw({ user, currency, amountCents, method, destination }) {
     });
   }
 
+  const fullName = String(kyc.fullName || user.full_name || '').trim().slice(0, 120);
+  const rawCpf = String(kyc.cpf || user.cpf || '').trim();
+  const email = String(kyc.email || user.email || '').trim().toLowerCase();
+  const address = String(kyc.address || user.address || '').trim().slice(0, 240);
+  const whatsappRaw = String(kyc.whatsapp || user.whatsapp || '').trim();
+  const whatsappDigits = whatsappRaw.replace(/\D+/g, '');
+
+  if (fullName.length < 4) {
+    throw Object.assign(new Error('kyc_nome'), { status: 400, message: 'Informe seu nome completo para validação KYC.' });
+  }
+  let cpfNormalized = rawCpf;
+  if (curr === 'BRL') {
+    const check = pixgo.validateCpfCnpj(rawCpf);
+    if (!check.ok) {
+      throw Object.assign(new Error('kyc_cpf'), { status: 400, message: 'Informe um CPF ou CNPJ válido para saque.' });
+    }
+    cpfNormalized = check.digits;
+  } else if (rawCpf.length < 5) {
+    throw Object.assign(new Error('kyc_doc'), { status: 400, message: 'Informe seu documento de identificação.' });
+  }
+  if (!EMAIL_RE.test(email)) {
+    throw Object.assign(new Error('kyc_email'), { status: 400, message: 'Informe um e-mail válido.' });
+  }
+  if (address.length < 8) {
+    throw Object.assign(new Error('kyc_morada'), { status: 400, message: 'Informe sua morada / endereço completo.' });
+  }
+  if (whatsappDigits.length < 9) {
+    throw Object.assign(new Error('kyc_whatsapp'), { status: 400, message: 'Informe um número de WhatsApp válido com DDD/DDI.' });
+  }
+
   const provider =
     curr === 'BRL'
-      ? method === 'crypto_usdt' ? 'crypto_usdt' : 'pixgo'
+      ? method === 'crypto_usdt' ? 'crypto_usdt' : 'misticpay'
       : method === 'crypto_usdt' ? 'crypto_usdt' : 'sepa_manual';
 
-  return withTransaction((db) => {
+  const result = withTransaction((db) => {
+    const freshUser = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id);
+    const realDepCents = getUserRealDepositedCents(user.id, curr, db);
+    if (realDepCents < limits.minRealDepositForWithdrawCents) {
+      throw Object.assign(new Error('deposito_real_obrigatorio'), {
+        status: 400,
+        message: `Realize pelo menos um depósito real mínimo de ${limits.symbol} ${config.centsToUnits(limits.minRealDepositForWithdrawCents).toFixed(2).replace('.', ',')} antes de solicitar saque.`,
+      });
+    }
+
+    const wageringRem = Number(freshUser?.bonus_wagering_remaining_cents || 0);
+    if (wageringRem > 0) {
+      throw Object.assign(new Error('rollover_pendente'), {
+        status: 400,
+        message: `Você ainda possui ${limits.symbol} ${config.centsToUnits(wageringRem).toFixed(2).replace('.', ',')} de rollover pendente antes do saque.`,
+      });
+    }
+
     const bal = getBalance(user.id, curr, db);
     if (bal < amountCents) {
       throw Object.assign(new Error('saldo_insuficiente'), {
@@ -553,8 +690,19 @@ function requestWithdraw({ user, currency, amountCents, method, destination }) {
         message: 'Saldo insuficiente nesta moeda para realizar o saque.',
       });
     }
+
+    // Persist verified KYC profile info for convenience on next requests
+    db.prepare('UPDATE users SET full_name = ?, cpf = ?, address = ?, whatsapp = ? WHERE id = ?').run(
+      fullName,
+      cpfNormalized,
+      address,
+      whatsappRaw,
+      user.id
+    );
+
     const newBalanceCents = bal - amountCents;
     const now = config.nowISO();
+    const kycRecord = { fullName, cpf: cpfNormalized, email, address, whatsapp: whatsappRaw };
     const payRes = db
       .prepare(
         `INSERT INTO payments (user_id, type, direction, currency, amount_cents, provider, external_reference, metadata_json, status, created_at, updated_at)
@@ -566,13 +714,17 @@ function requestWithdraw({ user, currency, amountCents, method, destination }) {
         amountCents,
         provider,
         `WD_${Date.now()}_${user.id}`,
-        JSON.stringify({ method: method || provider, destination: dest }),
+        JSON.stringify({
+          method: method || provider,
+          destination: dest,
+          manualApproval: true,
+          kyc: kycRecord,
+        }),
         now,
         now
       );
     const paymentId = Number(payRes.lastInsertRowid);
 
-    const friendlyLabel = PROVIDERS[provider]?.getMetadata()?.shortName || 'Carteira';
     recordTransaction(
       user.id,
       {
@@ -581,7 +733,7 @@ function requestWithdraw({ user, currency, amountCents, method, destination }) {
         amountCents: -amountCents,
         balanceAfterCents: newBalanceCents,
         reference: `wd-${paymentId}`,
-        description: `Solicitação de saque (${friendlyLabel})`,
+        description: 'Solicitação de saque (validação KYC)',
         metadata: { paymentId, destination: dest },
       },
       db
@@ -593,8 +745,49 @@ function requestWithdraw({ user, currency, amountCents, method, destination }) {
       payment: serializePayment(saved),
       balance: config.centsToUnits(newBalanceCents),
       balances: Object.fromEntries(Object.entries(balances).map(([k, v]) => [k, config.centsToUnits(v)])),
+      _riskPayload: {
+        paymentId,
+        userId: user.id,
+        username: freshUser.username,
+        currency: curr,
+        amount: config.centsToUnits(amountCents),
+        realDeposited: config.centsToUnits(realDepCents),
+        destination: dest,
+        kyc: kycRecord,
+      },
     };
   });
+
+  const riskPayload = result._riskPayload;
+  delete result._riskPayload;
+
+  // Non-blocking Resend notification
+  sendWithdrawStatusEmail({
+    to: email,
+    username: user.username,
+    status: 'requested',
+    amountLabel: fmtEmailMoney(amountCents, curr),
+    destination: dest,
+  }).catch(() => {});
+
+  // Non-blocking AI fraud check (qwen2.5-7b) attached to payment metadata for Admin KYC queue
+  evaluateFraudRisk(riskPayload)
+    .then((riskAssessment) => {
+      const db = getDb();
+      const row = db.prepare('SELECT metadata_json FROM payments WHERE id = ?').get(riskPayload.paymentId);
+      if (!row) return;
+      let meta = {};
+      try { meta = row.metadata_json ? JSON.parse(row.metadata_json) : {}; } catch (_) {}
+      meta.riskAssessment = riskAssessment;
+      db.prepare('UPDATE payments SET metadata_json = ?, updated_at = ? WHERE id = ?').run(
+        JSON.stringify(meta),
+        config.nowISO(),
+        riskPayload.paymentId
+      );
+    })
+    .catch(() => {});
+
+  return result;
 }
 
 module.exports = {

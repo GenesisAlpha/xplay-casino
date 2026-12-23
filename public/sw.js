@@ -1,5 +1,5 @@
-/* Service Worker Orbia Casino v7 — network-first shell, apenas 12 Slots Premium */
-const CACHE_NAME = 'orbia-v7';
+/* Service Worker XPlay Orbia v8 — network-first shell, apenas 12 Slots Premium */
+const CACHE_NAME = 'orbia-v8';
 const SHELL_ASSETS = [
   '/',
   '/index.html',

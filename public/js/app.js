@@ -6,6 +6,7 @@
 
   const TOKEN_KEY = 'orbia_token';
   const CURR_KEY = 'orbia_currency';
+  const REF_KEY = 'orbia_ref';
 
   const state = {
     token: localStorage.getItem(TOKEN_KEY) || null,
@@ -200,6 +201,13 @@
     if (banner) {
       banner.classList.toggle('hidden', !(tab === 'register' && window.OrbiaWelcomeSlot?.isUnlocked()));
     }
+    const refBanner = $('#regRefBanner');
+    const savedRef = localStorage.getItem(REF_KEY) || '';
+    if (refBanner) {
+      refBanner.classList.toggle('hidden', !(tab === 'register' && savedRef));
+      const refTxt = $('#regRefText');
+      if (refTxt && savedRef) refTxt.textContent = `Código de indicação: ${savedRef}`;
+    }
     if (isForgot) {
       $('#forgotStep2')?.classList.add('hidden');
       $('#forgotMsg')?.classList.add('hidden');
@@ -264,6 +272,8 @@
     if (route === '/') return renderLobby(root);
     if (route === '/slots' || route === '/originais' || route.startsWith('/jogo/')) return renderSlotsPage(root);
     if (route.startsWith('/slot/')) return renderSlotTheater(root, route.replace('/slot/', ''), params.get('mode'));
+    if (route === '/roleta') return renderWheelPage(root);
+    if (route === '/afiliados') return renderAffiliatesPage(root);
     if (route === '/carteira') return renderWalletPage(root);
     if (route === '/historico') return renderHistoryPage(root);
     if (route === '/fairness') return renderFairnessPage(root);
@@ -318,10 +328,10 @@
   }
 
   const FALLBACK_PACKAGES = [
-    { id: 'pkg_10', title: 'Iniciante', paid: 10, bonus: 10, total: 20, multiplier: '2×', badge: 'Dobro na 1ª Recarga', popular: false, vip: false },
-    { id: 'pkg_50', title: 'Clássico', paid: 50, bonus: 100, total: 150, multiplier: '3×', badge: 'Triplo Bônus', popular: false, vip: false },
-    { id: 'pkg_100', title: 'Ouro', paid: 100, bonus: 200, total: 300, multiplier: '3×', badge: 'Mais Popular', popular: true, vip: false },
-    { id: 'pkg_500', title: 'VIP Fim de Ano', paid: 500, bonus: 1500, total: 2000, multiplier: '4×', badge: 'VIP Fim de Ano', popular: false, vip: true },
+    { id: 'pkg_10', title: 'Iniciante', paid: 10, bonus: 10, total: 20, multiplier: '2×', badge: 'Dobro na 1ª Recarga', popular: false, vip: false, rolloverMultiplier: 25 },
+    { id: 'pkg_50', title: 'Clássico', paid: 50, bonus: 100, total: 150, multiplier: '3×', badge: 'Triplo Bônus', popular: false, vip: false, rolloverMultiplier: 30 },
+    { id: 'pkg_100', title: 'Ouro', paid: 100, bonus: 200, total: 300, multiplier: '3×', badge: 'Mais Popular', popular: true, vip: false, rolloverMultiplier: 30 },
+    { id: 'pkg_500', title: 'VIP Fim de Ano', paid: 500, bonus: 1500, total: 2000, multiplier: '4×', badge: 'VIP Fim de Ano', popular: false, vip: true, rolloverMultiplier: 35 },
   ];
 
   function getPackagesList() {
@@ -349,6 +359,7 @@
             <div class="pkg-pay">Coloque ${sym} ${Number(p.paid).toLocaleString('pt-BR')}</div>
             <div class="pkg-get">Receba ${Number(p.total).toLocaleString('pt-BR')} Créditos</div>
             <div class="pkg-bonus">+${Number(p.bonus).toLocaleString('pt-BR')} Créditos de bônus</div>
+            <div class="pkg-rollover">Rollover bônus: ${esc(p.rolloverMultiplier || 30)}×</div>
             <div class="pkg-cta">
               <span class="btn ${p.popular ? 'btn-gold' : p.vip ? 'btn-danger' : 'btn-emerald'} btn-sm w-full">Ativar ${esc(p.multiplier)} Agora</span>
             </div>
@@ -369,7 +380,7 @@
           <canvas class="hero-lightfall" id="heroLightfall" aria-hidden="true"></canvas>
           <div class="hero-lights" aria-hidden="true">${bulbs}</div>
           <div>
-            <span class="badge badge-gold"><span class="pulse-dot"></span> Clube Orbia · ${esc(state.vip?.name || 'Bronze')}</span>
+            <span class="badge badge-gold"><span class="pulse-dot"></span> Clube XPlay · ${esc(state.vip?.name || 'Bronze')}</span>
             <h1>Olá, <span class="shiny-text">${esc(state.user.username)}</span>! Sua fortuna espera.</h1>
             <p>1 Crédito = ${state.currency === 'EUR' ? '€ 1,00' : 'R$ 1,00'}. Aproveite os pacotes de Fim de Ano com até 4× em bônus ou entre direto nos 12 slots de estúdio.</p>
             <div class="flex flex-wrap gap-2">
@@ -400,7 +411,7 @@
           <div>
             <span class="badge badge-gold"><span class="pulse-dot"></span> Especial de Fim de Ano · 12 Slots HD</span>
             <h1>Gire grátis e <span class="shiny-text">dobre sua sorte</span> agora.</h1>
-            <p>Jogue aqui mesmo antes de criar conta e desbloqueie <strong>+10 Créditos Bônus</strong>. Cadastro ultrarrápido em 10 segundos.</p>
+            <p>Jogue aqui mesmo antes de criar conta e desbloqueie <strong>+20 Créditos Bônus</strong> (R$ 20,00). Cadastro ultrarrápido em 10 segundos.</p>
             <div class="hero-jackpot-pill">
               <div>
                 <small>Jackpot Acumulado da Semana</small>
@@ -437,6 +448,23 @@
 
       ${packagesSectionHtml()}
 
+      <div class="promo-strip">
+        <a href="#/roleta" class="promo-tile">
+          <div class="promo-tile-ico">🎡</div>
+          <div>
+            <h3>Roleta Diária Grátis</h3>
+            <p>Gire a cada 24h e ganhe até <strong>+50 Créditos bônus</strong> na hora.</p>
+          </div>
+        </a>
+        <a href="#/afiliados" class="promo-tile emerald">
+          <div class="promo-tile-ico">🤝</div>
+          <div>
+            <h3>Indique e Ganhe</h3>
+            <p><strong>R$ 5,00</strong> por amigo qualificado + <strong>15%</strong> recorrente.</p>
+          </div>
+        </a>
+      </div>
+
       <div class="section-head">
         <h2>Slots Premium <span class="muted" style="font-size:0.9rem;font-weight:600;">(${state.slots.length})</span></h2>
         <div class="chip-row" id="slotThemeFilters">
@@ -448,23 +476,61 @@
       </div>
       <div class="slot-catalog-grid" id="lobbySlotsGrid"></div>
 
-      <div class="section-head">
-        <h2>Apostas ao Vivo</h2>
-        <span class="badge badge-emerald"><span class="pulse-dot"></span> Em tempo real</span>
-      </div>
-      <div class="card" style="padding:0;overflow:hidden;">
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr><th>Jogador</th><th>Jogo</th><th>Aposta</th><th>Multiplicador</th><th class="text-right">Retorno</th></tr>
-            </thead>
-            <tbody id="liveFeedBody">
-              <tr><td colspan="5" class="muted text-center">Carregando feed...</td></tr>
-            </tbody>
-          </table>
+      <div class="two-col-feed mt-4">
+        <div>
+          <div class="section-head" style="margin-top:8px;">
+            <h2>Apostas ao Vivo</h2>
+            <span class="badge badge-emerald"><span class="pulse-dot"></span> Em tempo real</span>
+          </div>
+          <div class="card" style="padding:0;overflow:hidden;">
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Jogador</th><th>Jogo</th><th>Aposta</th><th>Mult.</th><th class="text-right">Retorno</th></tr>
+                </thead>
+                <tbody id="liveFeedBody">
+                  <tr><td colspan="5" class="muted text-center">Carregando feed...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+        <div>
+          <div class="section-head" style="margin-top:8px;">
+            <h2>🏆 Ranking da Semana</h2>
+            <span class="badge badge-gold">Top 10</span>
+          </div>
+          <div class="card" style="padding:0;overflow:hidden;">
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr><th>#</th><th>Jogador</th><th>Máx.</th><th class="text-right">Ganho</th></tr>
+                </thead>
+                <tbody id="leaderBody">
+                  <tr><td colspan="4" class="muted text-center">Carregando ranking...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       </div>
     `;
+
+    api('/api/growth/leaderboard', { auth: false }).then((d) => {
+      const lb = $('#leaderBody');
+      if (!lb) return;
+      if (!d.leaders || !d.leaders.length) {
+        lb.innerHTML = '<tr><td colspan="4" class="muted text-center">Seja o líder desta semana!</td></tr>';
+        return;
+      }
+      lb.innerHTML = d.leaders.slice(0, 8).map((r) => `
+        <tr>
+          <td class="mono text-gold">${r.rank === 1 ? '🥇' : r.rank === 2 ? '🥈' : r.rank === 3 ? '🥉' : r.rank}</td>
+          <td><strong>${esc(r.player)}</strong></td>
+          <td class="mono text-emerald">${r.bestMultiplier.toFixed(2)}×</td>
+          <td class="mono text-right">${fmtMoney(r.totalWon, r.currency)}</td>
+        </tr>`).join('');
+    }).catch(() => {});
 
     // Mount WebGL2 Lightfall inside Hero
     const lfCanvas = $('#heroLightfall');
@@ -653,7 +719,189 @@
     }
   }
 
-  // ── Payment Panel (clean labels, Credit Packages, CPF mask & auto-poll) ──
+  // ── View: Daily Wheel (#/roleta) ─────────────────────────────────────────
+  async function renderWheelPage(root) {
+    if (!state.token) {
+      root.innerHTML = `<div class="card text-center"><h2>🎡 Roleta Diária Grátis</h2><p class="muted">Crie sua conta grátis para girar todos os dias e ganhar até +50 Créditos em bônus!</p><button class="btn btn-gold" id="whAuthBtn">Criar conta grátis</button></div>`;
+      $('#whAuthBtn').addEventListener('click', () => openAuthModal('register'));
+      return;
+    }
+    const status = await api('/api/growth/wheel/status');
+    const segs = status.segments || [];
+    const sliceDeg = 360 / Math.max(segs.length, 1);
+    const gradient = segs.map((s, i) => `${s.color} ${(i * sliceDeg).toFixed(1)}deg ${((i + 1) * sliceDeg).toFixed(1)}deg`).join(',');
+
+    root.innerHTML = `
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div>
+          <h1 style="margin:0;font-size:1.5rem;">🎡 Roleta Diária Grátis</h1>
+          <p class="muted" style="margin:4px 0 0;font-size:0.86rem;">1 giro grátis a cada 24h · Prêmios creditados como bônus (rollover ${esc(status.rolloverMultiplier || 25)}×).</p>
+        </div>
+        <span class="badge ${status.canSpin ? 'badge-emerald' : 'badge-gold'}">${status.canSpin ? 'Giro disponível!' : 'Aguardando 24h'}</span>
+      </div>
+      <div class="two-col">
+        <div class="card text-center">
+          <div class="wheel-wrap">
+            <div class="wheel-pointer" aria-hidden="true"></div>
+            <div class="wheel-disc" id="wheelDisc" style="background:conic-gradient(${gradient});">
+              ${segs.map((s, i) => {
+                const ang = i * sliceDeg + sliceDeg / 2 - 90;
+                return `<span class="wheel-label" style="transform:rotate(${ang}deg) translate(46px, -6px);">${esc(s.label)}</span>`;
+              }).join('')}
+              <div class="wheel-hub">X</div>
+            </div>
+            <button type="button" class="btn ${status.canSpin ? 'btn-gold cta-pulse' : 'btn-ghost'} btn-lg w-full" style="max-width:300px;" id="btnSpinWheel" ${status.canSpin ? '' : 'disabled'}>
+              ${status.canSpin ? 'Girar Agora (Grátis)' : 'Próximo giro em breve'}
+            </button>
+            <div class="muted mono" id="wheelCountdown" style="font-size:0.82rem;"></div>
+          </div>
+        </div>
+        <div class="card">
+          <h3 style="margin:0 0 12px;">Seus últimos giros</h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Prêmio</th><th>Data</th></tr></thead>
+              <tbody id="wheelHistBody">
+                ${status.recent?.length
+                  ? status.recent.map((r) => `<tr><td class="${r.amount > 0 ? 'text-emerald' : 'muted'}"><strong>${esc(r.prizeLabel)}</strong></td><td class="muted" style="font-size:0.75rem;">${fmtDate(r.created_at)}</td></tr>`).join('')
+                  : '<tr><td colspan="2" class="muted text-center">Gire pela primeira vez!</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>`;
+
+    const cdEl = $('#wheelCountdown');
+    if (!status.canSpin && status.nextSpinAt) {
+      const target = new Date(status.nextSpinAt).getTime();
+      const updateCd = () => {
+        const left = Math.max(0, Math.floor((target - Date.now()) / 1000));
+        if (left <= 0) { cdEl.textContent = 'Pronto! Recarregue para girar.'; return; }
+        const h = String(Math.floor(left / 3600)).padStart(2, '0');
+        const m = String(Math.floor((left % 3600) / 60)).padStart(2, '0');
+        const s = String(left % 60).padStart(2, '0');
+        cdEl.textContent = `Próximo giro em ${h}:${m}:${s}`;
+      };
+      updateCd();
+      state.payCountdownTimer = setInterval(updateCd, 1000);
+    }
+
+    const spinBtn = $('#btnSpinWheel');
+    spinBtn?.addEventListener('click', async () => {
+      spinBtn.disabled = true;
+      try {
+        const res = await api('/api/growth/wheel/spin', { method: 'POST', body: {} });
+        const disc = $('#wheelDisc');
+        const idx = segs.findIndex((s) => s.id === res.segmentId);
+        const targetDeg = 1800 + (360 - ((idx >= 0 ? idx : 0) * sliceDeg + sliceDeg / 2));
+        window.OrbiaSound?.spin();
+        disc.style.transform = `rotate(${targetDeg}deg)`;
+        setTimeout(() => {
+          if (res.balances) state.balances = res.balances;
+          syncHeader();
+          if (res.amount > 0) {
+            window.OrbiaSound?.win();
+            window.OrbiaFX?.celebrateWin(root);
+            toast(`Parabéns! Você ganhou ${res.prizeLabel}!`, 'ok');
+          } else {
+            toast('Tente novamente amanhã!', 'info');
+          }
+          renderWheelPage(root);
+        }, 3950);
+      } catch (err) {
+        spinBtn.disabled = false;
+        toast(err.message, 'err');
+      }
+    });
+  }
+
+  // ── View: Affiliates / Indique e Ganhe (#/afiliados) ─────────────────────
+  async function renderAffiliatesPage(root) {
+    if (!state.token) {
+      root.innerHTML = `<div class="card text-center"><h2>🤝 Indique e Ganhe</h2><p class="muted">Ganhe <strong>R$ 5,00</strong> por cada amigo que depositar R$ 20+ e mais <strong>15%</strong> recorrente de comissão!</p><button class="btn btn-gold" id="affAuthBtn">Criar conta e pegar meu link</button></div>`;
+      $('#affAuthBtn').addEventListener('click', () => openAuthModal('register'));
+      return;
+    }
+    const data = await api('/api/affiliates/me');
+    const st = data.stats;
+    const canClaim = st.availableCommission >= st.minClaim;
+    const waText = encodeURIComponent(`Venha jogar no XPlay Orbia e ganhe R$ 20 de bônus de boas-vindas! ${data.shareUrl}`);
+
+    root.innerHTML = `
+      <h1 style="margin:0 0 6px;font-size:1.5rem;">🤝 Indique e Ganhe</h1>
+      <p class="muted" style="margin:0 0 18px;">Ganhe <strong>R$ ${st.cpaAmount},00</strong> por indicado que depositar R$ 20+ e <strong>${st.revSharePct}%</strong> sobre as apostas líquidas reais dos seus convidados.</p>
+
+      <div class="card mb-3" style="border-color:rgba(245,184,46,0.35);">
+        <label style="font-size:0.74rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;">Seu link exclusivo de indicação</label>
+        <div class="aff-link-box mt-1">
+          <div class="pix-copy" id="affShareUrl">${esc(data.shareUrl)}</div>
+          <div class="flex gap-2">
+            <button type="button" class="btn btn-gold btn-sm" id="btnCopyAff">Copiar link</button>
+            <a class="btn btn-emerald btn-sm" href="https://wa.me/?text=${waText}" target="_blank" rel="noopener">WhatsApp</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="kpi-grid mb-3">
+        <div class="kpi-card"><div class="kpi-label">Amigos indicados</div><div class="kpi-val">${st.totalInvited}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Depositantes ativos</div><div class="kpi-val text-blue">${st.qualifiedDepositors}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Comissão disponível</div><div class="kpi-val text-emerald">${fmtMoney(st.availableCommission, 'BRL')}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Total já resgatado</div><div class="kpi-val text-gold">${fmtMoney(st.claimedCommission, 'BRL')}</div></div>
+      </div>
+
+      <div class="card mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <strong>Resgatar comissões para carteira BRL</strong>
+          <div class="muted" style="font-size:0.78rem;">Resgate mínimo: ${fmtMoney(st.minClaim, 'BRL')} (rollover 1×).</div>
+        </div>
+        <button type="button" class="btn ${canClaim ? 'btn-emerald' : 'btn-ghost'}" id="btnClaimAff" ${canClaim ? '' : 'disabled'}>
+          Resgatar ${fmtMoney(st.availableCommission, 'BRL')}
+        </button>
+      </div>
+
+      <div class="card" style="padding:0;overflow:hidden;">
+        <div style="padding:14px 18px;border-bottom:1px solid var(--border);"><h3 style="margin:0;">Convidados recentes</h3></div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Jogador</th><th>Status</th><th>Comissão</th><th>Data</th></tr></thead>
+            <tbody>
+              ${data.referrals?.length
+                ? data.referrals.map((r) => `
+                  <tr>
+                    <td><strong>${esc(r.player)}</strong></td>
+                    <td><span class="badge ${r.qualified ? 'badge-emerald' : 'badge-gold'}">${r.qualified ? 'Qualificado' : 'Pendente'}</span></td>
+                    <td class="mono text-emerald">${fmtMoney(r.commissionEarned, 'BRL')}</td>
+                    <td class="muted" style="font-size:0.75rem;">${fmtDate(r.created_at)}</td>
+                  </tr>`).join('')
+                : '<tr><td colspan="4" class="muted text-center">Compartilhe seu link para começar a ganhar!</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+
+    $('#btnCopyAff')?.addEventListener('click', () => {
+      navigator.clipboard?.writeText(data.shareUrl)
+        .then(() => toast('Link de indicação copiado!', 'ok'))
+        .catch(() => toast('Selecione e copie o link.', 'info'));
+    });
+    $('#btnClaimAff')?.addEventListener('click', async () => {
+      const btn = $('#btnClaimAff');
+      btn.disabled = true;
+      try {
+        const res = await api('/api/affiliates/claim', { method: 'POST', body: {} });
+        if (res.balances) state.balances = res.balances;
+        syncHeader();
+        window.OrbiaSound?.win();
+        toast(`Comissão de ${fmtMoney(res.claimed, 'BRL')} creditada na sua carteira!`, 'ok');
+        renderAffiliatesPage(root);
+      } catch (err) {
+        btn.disabled = false;
+        toast(err.message, 'err');
+      }
+    });
+  }
+
+  // ── Payment Panel (clean labels, Credit Packages, CPF + Name & auto-poll) ─
   async function mountPaymentPanel(container, { compact = false, selectedPackageId = null } = {}) {
     stopPayTimers();
     container.innerHTML = '<div class="muted text-center" style="padding:20px;">Carregando opções...</div>';
@@ -666,11 +914,11 @@
       const pkgs = pkgRes.packages?.length ? pkgRes.packages : getPackagesList();
       state.packages = pkgs;
 
-      let selected = methods[0]?.id || 'pixgo';
+      let selected = methods[0]?.id || 'misticpay';
       let chosenPkgId = selectedPackageId && pkgs.some((p) => p.id === selectedPackageId)
         ? selectedPackageId
         : (pkgs.find((p) => p.popular)?.id || pkgs[0]?.id || null);
-      let showCpfInput = !state.user?.hasCpf;
+      let showIdentityInputs = !(state.user?.hasCpf && state.user?.fullName);
       const sym = data.symbol || (state.currency === 'EUR' ? '€' : 'R$');
 
       container.innerHTML = `
@@ -681,21 +929,29 @@
               ${pkgs.map((p) => `
                 <button type="button" class="dep-pkg-pill ${p.id === chosenPkgId ? 'active' : ''}" data-dpkg="${esc(p.id)}">
                   <strong>${sym} ${Number(p.paid).toLocaleString('pt-BR')} → ${Number(p.total).toLocaleString('pt-BR')} Créd.</strong>
-                  <span>${esc(p.multiplier)} · +${Number(p.bonus).toLocaleString('pt-BR')} bônus (${esc(p.badge)})</span>
+                  <span>${esc(p.multiplier)} · +${Number(p.bonus).toLocaleString('pt-BR')} bônus (rollover ${esc(p.rolloverMultiplier || 30)}×)</span>
                 </button>`).join('')}
             </div>
           </div>
 
           <div class="field">
-            <label for="depAmount">Ou informe outro valor (${esc(state.currency)})</label>
+            <label for="depAmount">Ou informe outro valor (${esc(state.currency)}) — sem bônus, rollover 1×</label>
             <input id="depAmount" class="input mono" type="number" step="1" min="${data.minDeposit}" max="${data.maxDeposit}" value="${pkgs.find((p) => p.id === chosenPkgId)?.paid || 100}">
+            ${state.currency === 'BRL'
+              ? `<div class="quick-bets">
+                   <button type="button" class="quick-btn" data-dquick="1">R$ 1</button>
+                   <button type="button" class="quick-btn" data-dquick="5">R$ 5 (Teste)</button>
+                   <button type="button" class="quick-btn" data-dquick="20">R$ 20</button>
+                   <button type="button" class="quick-btn" data-dquick="50">R$ 50</button>
+                 </div>`
+              : ''}
             <small class="muted" style="font-size:0.72rem;">Mín: ${fmtMoney(data.minDeposit)} · Máx: ${fmtMoney(data.maxDeposit)}</small>
           </div>
 
           <div class="pay-grid" id="payMethodsList">
             ${methods.map((m) => `
               <div class="pay-option ${m.id === selected ? 'active' : ''}" data-provider="${esc(m.id)}">
-                <div class="pay-option-ico">${m.id === 'pixgo' || m.id === 'pix_manual' ? '⚡' : m.id === 'stripe' ? '💳' : m.id === 'crypto_usdt' ? '₮' : m.id === 'demo_instant' ? '🎁' : '🏦'}</div>
+                <div class="pay-option-ico">${m.shortName === 'PIX' || m.id === 'misticpay' || m.id === 'pixgo' || m.id === 'pix_manual' ? '⚡' : m.id === 'stripe' ? '💳' : m.id === 'crypto_usdt' ? '₮' : m.id === 'demo_instant' ? '🎁' : '🏦'}</div>
                 <div class="pay-option-body">
                   <div class="pay-option-title">${esc(m.name)}</div>
                   <div class="pay-option-sub">${esc(m.eta)} · ${esc(m.feeLabel)}</div>
@@ -705,16 +961,22 @@
           </div>
 
           <div class="field" id="depCpfWrap">
-            ${state.user?.hasCpf
+            ${!showIdentityInputs
               ? `<div class="cpf-saved-pill" id="cpfSavedPill">
-                   <span>✓ CPF do titular salvo: <strong class="mono">${esc(state.user.cpfMasked)}</strong></span>
+                   <span>✓ Titular: <strong>${esc(state.user.fullName)}</strong> · <span class="mono">${esc(state.user.cpfMasked)}</span></span>
                    <button type="button" class="text-link-btn" id="btnEditCpf">Alterar</button>
                  </div>`
               : ''}
-            <div class="field ${state.user?.hasCpf ? 'hidden' : ''}" id="cpfInputBox">
-              <label for="depCpf">CPF ou CNPJ do titular PIX (mesma titularidade)</label>
-              <input id="depCpf" class="input mono" type="text" inputmode="numeric" maxlength="18" placeholder="000.000.000-00" autocomplete="off">
-              <small class="muted" style="font-size:0.7rem;">Para sua segurança, o pagamento PIX deve partir da mesma titularidade informada.</small>
+            <div class="field ${!showIdentityInputs ? 'hidden' : ''}" id="cpfInputBox" style="gap:10px;">
+              <div class="field">
+                <label for="depFullName">Nome completo do titular PIX</label>
+                <input id="depFullName" class="input" type="text" placeholder="Seu nome completo" value="${esc(state.user?.fullName || '')}" autocomplete="name">
+              </div>
+              <div class="field">
+                <label for="depCpf">CPF ou CNPJ do titular PIX (mesma titularidade)</label>
+                <input id="depCpf" class="input mono" type="text" inputmode="numeric" maxlength="18" placeholder="000.000.000-00" autocomplete="off">
+                <small class="muted" style="font-size:0.7rem;">Para sua segurança, o pagamento PIX deve partir da mesma titularidade informada.</small>
+              </div>
             </div>
           </div>
 
@@ -725,9 +987,10 @@
       const amountInput = $('#depAmount', container);
       const cpfWrap = $('#depCpfWrap', container);
       const cpfInput = $('#depCpf', container);
+      const nameInput = $('#depFullName', container);
 
       function syncCpfVisibility() {
-        const needsCpf = state.currency === 'BRL' && selected === 'pixgo';
+        const needsCpf = state.currency === 'BRL' && (selected === 'misticpay' || selected === 'pixgo');
         cpfWrap.classList.toggle('hidden', !needsCpf);
       }
       syncCpfVisibility();
@@ -738,10 +1001,22 @@
         });
       }
       $('#btnEditCpf', container)?.addEventListener('click', () => {
-        showCpfInput = true;
+        showIdentityInputs = true;
         $('#cpfSavedPill', container)?.classList.add('hidden');
         $('#cpfInputBox', container)?.classList.remove('hidden');
-        cpfInput?.focus();
+        nameInput?.focus();
+      });
+
+      container.querySelectorAll('[data-dquick]').forEach((qb) => {
+        qb.addEventListener('click', () => {
+          const val = Number(qb.dataset.dquick);
+          amountInput.value = val;
+          const match = pkgs.find((p) => Number(p.paid) === val);
+          chosenPkgId = match ? match.id : null;
+          container.querySelectorAll('[data-dpkg]').forEach((x) => {
+            x.classList.toggle('active', Boolean(match && x.dataset.dpkg === match.id));
+          });
+        });
       });
 
       container.querySelectorAll('[data-dpkg]').forEach((btn) => {
@@ -777,8 +1052,9 @@
         const amount = parseFloat(amountInput.value);
         const body = { currency: state.currency, amount, provider: selected };
         if (chosenPkgId) body.packageId = chosenPkgId;
-        if (showCpfInput && cpfInput && cpfInput.value.trim()) {
-          body.cpf = cpfInput.value.trim();
+        if (showIdentityInputs) {
+          if (cpfInput && cpfInput.value.trim()) body.cpf = cpfInput.value.trim();
+          if (nameInput && nameInput.value.trim()) body.fullName = nameInput.value.trim();
         }
         btn.disabled = true;
         btn.textContent = 'Gerando cobrança...';
@@ -789,7 +1065,7 @@
           const pp = res.providerPayload || {};
           const box = $('#depResultBox', container);
 
-          if (body.cpf) {
+          if (body.cpf || body.fullName) {
             api('/api/profile').then((prof) => { if (prof.user) { state.user = prof.user; } }).catch(() => {});
           }
 
@@ -956,27 +1232,68 @@
     async function showTab(t) {
       $$('[data-wtab]').forEach((b) => b.classList.toggle('active', b.dataset.wtab === t));
       if (t === 'deposit') return mountPaymentPanel(tabBody, { compact: false });
+      const u = state.user || {};
+      const minWd = state.currency === 'EUR' ? Number(u.minWithdrawEUR || 25) : Number(u.minWithdrawBRL || 100);
+      const realDep = state.currency === 'EUR' ? Number(u.realDepositedEUR || 0) : Number(u.realDepositedBRL || 0);
+      const rollRem = Number(u.bonusWageringRemaining || 0);
+
       tabBody.innerHTML = `
-        <form id="withdrawForm" class="field" style="gap:12px;">
-          <div class="field">
-            <label for="wdMethod">Método</label>
-            <select id="wdMethod" class="select">
-              ${state.currency === 'BRL'
-                ? '<option value="pixgo">PIX</option><option value="crypto_usdt">USDT (TRC20)</option>'
-                : '<option value="sepa_manual">Transferência SEPA</option><option value="crypto_usdt">USDT (TRC20)</option>'}
-            </select>
+        <div class="eligibility-bar">
+          <div class="elig-item">Saque mínimo<strong class="text-gold">${fmtMoney(minWd, state.currency)}</strong></div>
+          <div class="elig-item">1º Depósito real<strong class="${realDep > 0 ? 'text-emerald' : 'text-danger'}">${realDep > 0 ? 'OK' : 'Pendente'}</strong></div>
+          <div class="elig-item">Rollover restante<strong class="${rollRem === 0 ? 'text-emerald' : 'text-gold'}">${fmtMoney(rollRem, state.currency)}</strong></div>
+        </div>
+        <form id="withdrawForm" class="field" style="gap:11px;">
+          <div class="kyc-grid">
+            <div class="field">
+              <label for="wdMethod">Método</label>
+              <select id="wdMethod" class="select">
+                ${state.currency === 'BRL'
+                  ? '<option value="misticpay">PIX</option><option value="crypto_usdt">USDT (TRC20)</option>'
+                  : '<option value="sepa_manual">Transferência SEPA</option><option value="crypto_usdt">USDT (TRC20)</option>'}
+              </select>
+            </div>
+            <div class="field">
+              <label for="wdAmount">Valor (${esc(state.currency)})</label>
+              <input id="wdAmount" class="input mono" type="number" step="1" min="${minWd}" value="${minWd}" required>
+            </div>
+          </div>
+          <div class="kyc-grid">
+            <div class="field">
+              <label for="wdFullName">Nome completo (KYC)</label>
+              <input id="wdFullName" class="input" type="text" placeholder="Nome igual ao banco" value="${esc(u.fullName || '')}" required>
+            </div>
+            <div class="field">
+              <label for="wdCpf">${state.currency === 'BRL' ? 'CPF ou CNPJ' : 'Documento'}</label>
+              <input id="wdCpf" class="input mono" type="text" placeholder="${state.currency === 'BRL' ? '000.000.000-00' : 'Passaporte / NIF'}" required>
+            </div>
+          </div>
+          <div class="kyc-grid">
+            <div class="field">
+              <label for="wdEmail">E-mail</label>
+              <input id="wdEmail" class="input" type="email" value="${esc(u.email || '')}" required>
+            </div>
+            <div class="field">
+              <label for="wdWhatsApp">WhatsApp</label>
+              <input id="wdWhatsApp" class="input mono" type="tel" placeholder="+55 11 99999-9999" value="${esc(u.whatsapp || '')}" required>
+            </div>
           </div>
           <div class="field">
-            <label for="wdAmount">Valor do saque (${esc(state.currency)})</label>
-            <input id="wdAmount" class="input mono" type="number" step="1" min="${state.currency === 'EUR' ? 10 : 20}" value="${state.currency === 'EUR' ? 20 : 50}" required>
+            <label for="wdAddress">Morada / Endereço completo</label>
+            <input id="wdAddress" class="input" type="text" placeholder="Rua, número, cidade, país / CEP" value="${esc(u.address || '')}" required>
           </div>
           <div class="field">
-            <label for="wdDest">${state.currency === 'BRL' ? 'Chave PIX ou Carteira USDT' : 'IBAN SEPA ou Carteira USDT'}</label>
-            <input id="wdDest" class="input" type="text" placeholder="${state.currency === 'BRL' ? 'seu@email.com ou CPF' : 'PT50... ou T...'}" required>
+            <label for="wdDest">${state.currency === 'BRL' ? 'Chave PIX de destino' : 'IBAN SEPA ou Carteira USDT'}</label>
+            <input id="wdDest" class="input" type="text" placeholder="${state.currency === 'BRL' ? 'CPF, e-mail, telefone ou chave aleatória' : 'PT50... ou T...'}" required>
           </div>
-          <button type="submit" class="btn btn-gold btn-lg w-full">Solicitar saque</button>
-          <p class="muted" style="margin:0;font-size:0.74rem;">Saques são revisados rapidamente; em caso de recusa, o valor retorna automaticamente ao seu saldo.</p>
+          <button type="submit" class="btn btn-gold btn-lg w-full">Solicitar saque (validação KYC)</button>
+          <p class="muted" style="margin:0;font-size:0.74rem;">Saques passam por validação manual rápida de KYC antes do pagamento. Em caso de recusa, o valor retorna integralmente ao saldo.</p>
         </form>`;
+
+      const wdCpfEl = $('#wdCpf');
+      if (state.currency === 'BRL' && wdCpfEl) {
+        wdCpfEl.addEventListener('input', () => { wdCpfEl.value = formatCpfInput(wdCpfEl.value); });
+      }
       $('#withdrawForm').addEventListener('submit', async (ev) => {
         ev.preventDefault();
         try {
@@ -987,11 +1304,16 @@
               amount: parseFloat($('#wdAmount').value),
               method: $('#wdMethod').value,
               destination: $('#wdDest').value.trim(),
+              fullName: $('#wdFullName').value.trim(),
+              cpf: $('#wdCpf').value.trim(),
+              email: $('#wdEmail').value.trim(),
+              whatsapp: $('#wdWhatsApp').value.trim(),
+              address: $('#wdAddress').value.trim(),
             },
           });
           if (out.balances) state.balances = out.balances;
           syncHeader();
-          toast('Solicitação de saque registrada!', 'ok');
+          toast('Saque registrado! Aguarde a validação KYC da nossa equipe.', 'ok');
           renderWalletPage(root);
         } catch (err) { toast(err.message, 'err'); }
       });
@@ -1181,7 +1503,11 @@
               ? b.claimed
                 ? '<button class="btn btn-ghost w-full" disabled>✓ Já resgatado</button>'
                 : `<button class="btn btn-gold w-full" data-claim="${esc(b.code)}">Resgatar ${fmtMoney(b.amount, b.currency)}</button>`
-              : '<span class="badge badge-blue" style="align-self:flex-start;">Ativo automaticamente</span>'}
+              : b.claimed
+                ? '<button class="btn btn-ghost w-full" disabled>✓ Cashback da semana resgatado</button>'
+                : b.canClaim
+                  ? `<button class="btn btn-emerald w-full" data-claim="${esc(b.code)}">Resgatar ${fmtMoney(b.amount, b.currency)}</button>`
+                  : `<span class="badge badge-blue" style="align-self:flex-start;">Disponível acima de ${fmtMoney(2, b.currency)} (atual: ${fmtMoney(b.amount, b.currency)})</span>`}
           </div>`).join('')}
       </div>`;
 
@@ -1288,7 +1614,43 @@
       </div>
 
       <div class="card mb-3" style="padding:0;overflow:hidden;">
-        <div style="padding:16px 20px;border-bottom:1px solid var(--border);"><h3 style="margin:0;">Fila de Pagamentos &amp; Saques</h3></div>
+        <div style="padding:16px 20px;border-bottom:1px solid var(--border);"><h3 style="margin:0;">Fila de Saques &amp; Validação KYC Manual</h3></div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>ID</th><th>Usuário</th><th>Valor</th><th>KYC &amp; Destino</th><th>Risco IA</th><th>Status</th><th>Ações</th></tr></thead>
+            <tbody>
+              ${pays.payments.filter((p) => p.type === 'withdraw').length
+                ? pays.payments.filter((p) => p.type === 'withdraw').map((p) => {
+                  const kyc = p.meta?.kyc || {};
+                  const risk = p.meta?.riskAssessment || null;
+                  const waDigits = String(kyc.whatsapp || '').replace(/\D+/g, '');
+                  return `
+                    <tr>
+                      <td class="mono">#${p.id}</td>
+                      <td><strong>${esc(p.username)}</strong><div class="muted" style="font-size:0.7rem;">Dep. real: ${fmtMoney(p.realDepositedBRL || 0, 'BRL')}</div></td>
+                      <td class="mono text-gold">${fmtMoney(p.amount, p.currency)}</td>
+                      <td class="kyc-detail">
+                        ${kyc.fullName ? `<div><strong>${esc(kyc.fullName)}</strong> · <span class="mono">${esc(kyc.cpf || '—')}</span></div>` : ''}
+                        ${kyc.email ? `<div class="muted">${esc(kyc.email)}</div>` : ''}
+                        ${kyc.address ? `<div class="muted">${esc(kyc.address)}</div>` : ''}
+                        ${waDigits ? `<div><a href="https://wa.me/${waDigits}" target="_blank" rel="noopener" class="text-emerald">WhatsApp: ${esc(kyc.whatsapp)}</a></div>` : ''}
+                        <div>Chave: <code class="mono">${esc(p.meta?.destination || '—')}</code></div>
+                      </td>
+                      <td>${risk ? `<span class="risk-badge risk-${esc(risk.level)}">${esc(risk.level)}</span><div class="muted" style="font-size:0.68rem;max-width:170px;white-space:normal;">${esc(risk.summary || '')}</div>` : '<span class="muted">Pendente</span>'}</td>
+                      <td><span class="badge ${p.status === 'completed' ? 'badge-emerald' : p.status === 'pending' ? 'badge-gold' : 'badge-danger'}">${esc(p.status)}</span></td>
+                      <td>${p.status === 'pending'
+                        ? `<button class="btn btn-emerald btn-sm" data-adm-app="${p.id}">Marcar Pago</button> <button class="btn btn-danger btn-sm" data-adm-rej="${p.id}">Estornar</button>`
+                        : '<span class="muted">—</span>'}</td>
+                    </tr>`;
+                }).join('')
+                : '<tr><td colspan="7" class="muted text-center">Nenhum saque solicitado ainda.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card mb-3" style="padding:0;overflow:hidden;">
+        <div style="padding:16px 20px;border-bottom:1px solid var(--border);"><h3 style="margin:0;">Todos os Pagamentos &amp; Depósitos</h3></div>
         <div class="table-wrap">
           <table class="data-table">
             <thead><tr><th>ID</th><th>Usuário</th><th>Tipo</th><th>Provedor</th><th>Valor</th><th>Status</th><th>Ações</th></tr></thead>
@@ -1361,6 +1723,14 @@
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
     }
+
+    // Capture referral code from ?ref=CODE
+    try {
+      const refParam = new URLSearchParams(location.search).get('ref');
+      if (refParam && /^XP[A-Z0-9]{4,10}$/i.test(refParam.trim())) {
+        localStorage.setItem(REF_KEY, refParam.trim().toUpperCase());
+      }
+    } catch (_) {}
 
     if (window.OrbiaFX) {
       state.snowHandle = window.OrbiaFX.mountSnow($('#snowCanvas'));
@@ -1435,6 +1805,7 @@
       errEl.classList.add('hidden');
       btn.disabled = true;
       const welcomeReward = Boolean(window.OrbiaWelcomeSlot?.isUnlocked());
+      const referralCode = localStorage.getItem(REF_KEY) || undefined;
       try {
         const res = await api('/api/auth/register', {
           method: 'POST', auth: false,
@@ -1443,6 +1814,7 @@
             password: $('#regPassword').value,
             preferredCurrency: state.currency,
             welcomeReward,
+            referralCode,
           },
         });
         saveSession(res.token, res);
@@ -1451,6 +1823,8 @@
           window.OrbiaSound.win();
           window.OrbiaFX?.celebrateWin(document.body);
           toast(`Conta criada! +${fmtMoney(res.welcomeBonusCredited, state.currency)} de bônus creditados!`, 'ok');
+        } else if (res.bonusBlockedByIp) {
+          toast('Conta criada! Bônus de entrada já utilizado nesta rede.', 'info');
         } else {
           toast('Conta criada com sucesso! Bem-vindo!', 'ok');
         }
