@@ -350,8 +350,8 @@
         <span class="badge badge-gold">🎁 Bônus de Fim de Ano até 4×</span>
       </div>
       <div class="pkg-grid" id="lobbyPackagesGrid">
-        ${pkgs.map((p) => `
-          <button type="button" class="spotlight-card pkg-card ${p.popular ? 'pkg-popular' : ''} ${p.vip ? 'pkg-vip' : ''}" data-buy-pkg="${esc(p.id)}">
+        ${pkgs.map((p, i) => `
+          <button type="button" class="spotlight-card pkg-card card-fade-in ${p.popular ? 'pkg-popular pkg-featured' : ''} ${p.vip ? 'pkg-vip' : ''}" data-buy-pkg="${esc(p.id)}" style="animation-delay:${i * 0.1}s">
             <div class="pkg-top">
               <span class="badge ${p.vip ? 'badge-danger' : p.popular ? 'badge-gold' : 'badge-emerald'}">${esc(p.badge)}</span>
               <span class="pkg-mult">${esc(p.multiplier)}</span>
@@ -411,7 +411,7 @@
           <div>
             <span class="badge badge-gold"><span class="pulse-dot"></span> Especial de Fim de Ano · 12 Slots HD</span>
             <h1>Gire grátis e <span class="shiny-text">dobre sua sorte</span> agora.</h1>
-            <p>Jogue aqui mesmo antes de criar conta e desbloqueie <strong>+20 Créditos Bônus</strong> (R$ 20,00). Cadastro ultrarrápido em 10 segundos.</p>
+            <p>Jogue aqui mesmo antes de criar conta. Desbloqueie <strong>+20 Créditos Bônus</strong> com cadastro ultrarrápido.</p>
             <div class="hero-jackpot-pill">
               <div>
                 <small>Jackpot Acumulado da Semana</small>
@@ -567,7 +567,7 @@
       const grid = $('#lobbySlotsGrid');
       if (!grid) return;
       grid.innerHTML = list.length
-        ? list.map(slotCardHtml).join('')
+        ? list.map((s, i) => `<div class="card-fade-in" style="animation-delay:${i * 0.08}s">${slotCardHtml(s)}</div>`).join('')
         : '<div class="muted" style="grid-column:1/-1;padding:24px;text-align:center;">Nenhum slot encontrado para sua busca.</div>';
       bindDemoLinks(grid);
     }
@@ -719,41 +719,46 @@
     }
   }
 
-  // ── View: Daily Wheel (#/roleta) ─────────────────────────────────────────
+  // ── View: Daily Wheel (#/roleta) — Roleta 3D Imersiva ──
   async function renderWheelPage(root) {
     if (!state.token) {
-      root.innerHTML = `<div class="card text-center"><h2>🎡 Roleta Diária Grátis</h2><p class="muted">Crie sua conta grátis para girar todos os dias e ganhar até +50 Créditos em bônus!</p><button class="btn btn-gold" id="whAuthBtn">Criar conta grátis</button></div>`;
+      root.innerHTML = `<div class="card text-center"><div class="wheel-disc-3d" style="width:200px;height:200px;border-width:4px;"><div class="wheel-hub-3d" style="width:48px;height:48px;font-size:0.9rem;">X</div></div><h2 style="margin:16px 0 8px;">🎡 Roleta Diária Grátis</h2><p class="muted" style="margin:4px 0 0;font-size:0.86rem;">Crie sua conta grátis para girar todos os dias e ganhar Créditos em bônus!</p><button class="btn btn-gold" id="whAuthBtn">Criar conta grátis</button></div></div>`;
       $('#whAuthBtn').addEventListener('click', () => openAuthModal('register'));
       return;
     }
     const status = await api('/api/growth/wheel/status');
     const segs = status.segments || [];
     const sliceDeg = 360 / Math.max(segs.length, 1);
+
+    // Construir conic-gradient para a roda 3D
     const gradient = segs.map((s, i) => `${s.color} ${(i * sliceDeg).toFixed(1)}deg ${((i + 1) * sliceDeg).toFixed(1)}deg`).join(',');
+
+    // Labels posicionados ao redor da roda
+    const labels = segs.map((s, i) => {
+      const ang = i * sliceDeg + sliceDeg / 2 - 90;
+      return `<span class="wheel-label-3d" style="transform:rotate(${ang}deg) translate(52px, -8px);">${esc(s.label)}</span>`;
+    }).join('');
 
     root.innerHTML = `
       <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div>
           <h1 style="margin:0;font-size:1.5rem;">🎡 Roleta Diária Grátis</h1>
-          <p class="muted" style="margin:4px 0 0;font-size:0.86rem;">1 giro grátis a cada 24h · Prêmios creditados como bônus (rollover ${esc(status.rolloverMultiplier || 25)}×).</p>
+          <p class="muted" style="margin:4px 0 0;font-size:0.86rem;">1 giro grátis a cada 24h · Prêmios creditados como bônus.</p>
         </div>
         <span class="badge ${status.canSpin ? 'badge-emerald' : 'badge-gold'}">${status.canSpin ? 'Giro disponível!' : 'Aguardando 24h'}</span>
       </div>
       <div class="two-col">
         <div class="card text-center">
-          <div class="wheel-wrap">
-            <div class="wheel-pointer" aria-hidden="true"></div>
-            <div class="wheel-disc" id="wheelDisc" style="background:conic-gradient(${gradient});">
-              ${segs.map((s, i) => {
-                const ang = i * sliceDeg + sliceDeg / 2 - 90;
-                return `<span class="wheel-label" style="transform:rotate(${ang}deg) translate(46px, -6px);">${esc(s.label)}</span>`;
-              }).join('')}
-              <div class="wheel-hub">X</div>
+          <div class="wheel-3d-wrap">
+            <div class="wheel-pointer-3d" aria-hidden="true"></div>
+            <div class="wheel-disc-3d" id="wheelDisc3d" style="background:conic-gradient(${gradient});">
+              ${labels}
+              <div class="wheel-hub-3d">X</div>
             </div>
-            <button type="button" class="btn ${status.canSpin ? 'btn-gold cta-pulse' : 'btn-ghost'} btn-lg w-full" style="max-width:300px;" id="btnSpinWheel" ${status.canSpin ? '' : 'disabled'}>
+            <button type="button" class="btn ${status.canSpin ? 'btn-gold cta-pulse' : 'btn-ghost'} btn-lg w-full" style="max-width:300px;" id="btnSpinWheel3d" ${status.canSpin ? '' : 'disabled'}>
               ${status.canSpin ? 'Girar Agora (Grátis)' : 'Próximo giro em breve'}
             </button>
-            <div class="muted mono" id="wheelCountdown" style="font-size:0.82rem;"></div>
+            <div class="muted mono" id="wheelCountdown3d" style="font-size:0.82rem;"></div>
           </div>
         </div>
         <div class="card">
@@ -761,7 +766,7 @@
           <div class="table-wrap">
             <table class="data-table">
               <thead><tr><th>Prêmio</th><th>Data</th></tr></thead>
-              <tbody id="wheelHistBody">
+              <tbody id="wheelHistBody3d">
                 ${status.recent?.length
                   ? status.recent.map((r) => `<tr><td class="${r.amount > 0 ? 'text-emerald' : 'muted'}"><strong>${esc(r.prizeLabel)}</strong></td><td class="muted" style="font-size:0.75rem;">${fmtDate(r.created_at)}</td></tr>`).join('')
                   : '<tr><td colspan="2" class="muted text-center">Gire pela primeira vez!</td></tr>'}
@@ -771,7 +776,7 @@
         </div>
       </div>`;
 
-    const cdEl = $('#wheelCountdown');
+    const cdEl = $('#wheelCountdown3d');
     if (!status.canSpin && status.nextSpinAt) {
       const target = new Date(status.nextSpinAt).getTime();
       const updateCd = () => {
@@ -786,12 +791,12 @@
       state.payCountdownTimer = setInterval(updateCd, 1000);
     }
 
-    const spinBtn = $('#btnSpinWheel');
+    const spinBtn = $('#btnSpinWheel3d');
     spinBtn?.addEventListener('click', async () => {
       spinBtn.disabled = true;
       try {
         const res = await api('/api/growth/wheel/spin', { method: 'POST', body: {} });
-        const disc = $('#wheelDisc');
+        const disc = $('#wheelDisc3d');
         const idx = segs.findIndex((s) => s.id === res.segmentId);
         const targetDeg = 1800 + (360 - ((idx >= 0 ? idx : 0) * sliceDeg + sliceDeg / 2));
         window.OrbiaSound?.spin();
@@ -807,7 +812,7 @@
             toast('Tente novamente amanhã!', 'info');
           }
           renderWheelPage(root);
-        }, 3950);
+        }, 4200);
       } catch (err) {
         spinBtn.disabled = false;
         toast(err.message, 'err');
@@ -831,14 +836,15 @@
       <h1 style="margin:0 0 6px;font-size:1.5rem;">🤝 Indique e Ganhe</h1>
       <p class="muted" style="margin:0 0 18px;">Ganhe <strong>R$ ${st.cpaAmount},00</strong> por indicado que depositar R$ 20+ e <strong>${st.revSharePct}%</strong> sobre as apostas líquidas reais dos seus convidados.</p>
 
-      <div class="card mb-3" style="border-color:rgba(245,184,46,0.35);">
+      <div class="card mb-3 spotlight-card" style="border-color:rgba(245,184,46,0.45);background:linear-gradient(135deg,rgba(245,184,46,0.10),rgba(15,22,38,0.92));">
         <label style="font-size:0.74rem;font-weight:700;color:var(--text-muted);text-transform:uppercase;">Seu link exclusivo de indicação</label>
         <div class="aff-link-box mt-1">
           <div class="pix-copy" id="affShareUrl">${esc(data.shareUrl)}</div>
           <div class="flex gap-2">
             <button type="button" class="btn btn-gold btn-sm" id="btnCopyAff">Copiar link</button>
-            <a class="btn btn-emerald btn-sm" href="https://wa.me/?text=${waText}" target="_blank" rel="noopener">WhatsApp</a>
+            <a class="btn btn-emerald btn-sm" href="https://wa.me/?text=${waText}" target="_blank" rel="noopener">Compartilhar WhatsApp</a>
           </div>
+          <p class="muted" style="margin:8px 0 0;font-size:0.74rem;">Ganhe por cada amigo que se cadastrar e depositar. Comissão disponível para resgate quando atingir R$ 20,00.</p>
         </div>
       </div>
 
@@ -929,7 +935,7 @@
               ${pkgs.map((p) => `
                 <button type="button" class="dep-pkg-pill ${p.id === chosenPkgId ? 'active' : ''}" data-dpkg="${esc(p.id)}">
                   <strong>${sym} ${Number(p.paid).toLocaleString('pt-BR')} → ${Number(p.total).toLocaleString('pt-BR')} Créd.</strong>
-                  <span>${esc(p.multiplier)} · +${Number(p.bonus).toLocaleString('pt-BR')} bônus (rollover ${esc(p.rolloverMultiplier || 30)}×)</span>
+                  <span>${esc(p.multiplier)} · +${Number(p.bonus).toLocaleString('pt-BR')} bônus</span>
                 </button>`).join('')}
             </div>
           </div>
@@ -1239,9 +1245,8 @@
 
       tabBody.innerHTML = `
         <div class="eligibility-bar">
-          <div class="elig-item">Saque mínimo<strong class="text-gold">${fmtMoney(minWd, state.currency)}</strong></div>
           <div class="elig-item">1º Depósito real<strong class="${realDep > 0 ? 'text-emerald' : 'text-danger'}">${realDep > 0 ? 'OK' : 'Pendente'}</strong></div>
-          <div class="elig-item">Rollover restante<strong class="${rollRem === 0 ? 'text-emerald' : 'text-gold'}">${fmtMoney(rollRem, state.currency)}</strong></div>
+          <div class="elig-item">Rollover restante<strong class="${rollRem === 0 ? 'text-emerald' : 'text-gold'}">${rollRem === 0 ? 'Liberado' : fmtMoney(rollRem, state.currency)}</strong></div>
         </div>
         <form id="withdrawForm" class="field" style="gap:11px;">
           <div class="kyc-grid">
@@ -1738,6 +1743,7 @@
     syncSnowUI();
     syncMuteUI();
     syncHeader();
+    document.body.classList.add('xmas-mode');
 
     // Listen to low-balance events emitted by the 12 studio slots iframe
     window.addEventListener('message', (ev) => {
@@ -1944,5 +1950,47 @@
     renderRoute();
   }
 
-  document.addEventListener('DOMContentLoaded', init);
+  
+  // ── PWA Install Prompt ──
+  let pwaDeferredPrompt = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    pwaDeferredPrompt = e;
+    const banner = document.createElement('div');
+    banner.className = 'pwa-install-banner';
+    banner.innerHTML = `
+      <div class="pwa-text">Instale o XPlay Orbia no seu dispositivo para jogar mais rápido e receber notificações.</div>
+      <button type="button" class="btn-pwa-install" id="btnPwaInstall">Instalar App</button>
+      <button type="button" class="btn-pwa-close" id="btnPwaClose">✕</button>
+    `;
+    document.body.appendChild(banner);
+    document.getElementById('btnPwaInstall')?.addEventListener('click', async () => {
+      if (pwaDeferredPrompt) {
+        pwaDeferredPrompt.prompt();
+        const choice = await pwaDeferredPrompt.userChoice;
+        if (choice.outcome === 'accepted') {
+          banner.classList.add('hidden');
+        }
+        pwaDeferredPrompt = null;
+      }
+    });
+    document.getElementById('btnPwaClose')?.addEventListener('click', () => {
+      banner.classList.add('hidden');
+    });
+  });
+
+  // ── Micro-interações globais ──
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('button.btn-gold, button.btn-emerald');
+    if (btn && !e.target.classList.contains('wslot-link')) {
+      const spark = document.createElement('div');
+      spark.className = 'orbia-click-spark';
+      spark.style.left = e.clientX + 'px';
+      spark.style.top = e.clientY + 'px';
+      document.body.appendChild(spark);
+      setTimeout(() => spark.remove(), 450);
+    }
+  });
+
+document.addEventListener('DOMContentLoaded', init);
 })();
